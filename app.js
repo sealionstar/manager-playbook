@@ -222,7 +222,7 @@
     app.innerHTML = '<div class="wrap">' + header('ASM · ' + u.branchName, 'สวัสดี คุณ' + u.name.split(' ')[0]) +
       '<div class="grid2"><button class="btn" id="start">เริ่มประเมินหน้าร้าน</button><a class="btn ghost" href="#/results">ผลประเมินหน้าร้าน</a></div>' +
       '<div class="grid2" style="margin-top:10px"><a class="btn dark" href="#/bmeval/new">ประเมิน BM</a><a class="btn ghost" href="#/bmeval">ผลประเมิน BM</a></div>' +
-      '<a class="btn ghost" href="#/am/roleplay" style="margin-top:10px">Role-play เช็กพนักงานหน้าร้าน</a>' +
+      '<div class="grid2" style="margin-top:10px"><a class="btn ghost" href="#/history">รายงานการฝึกของ BM</a><a class="btn ghost" href="#/am/roleplay">Role-play หน้าร้าน</a></div>' +
       '<div id="body" style="margin-top:14px">' + loading() + '</div></div>';
     wireHeader();
     $('#start').onclick = function () { go('#/audit/new'); };
