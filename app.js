@@ -254,7 +254,7 @@
           var a = latest[b.code];
           return '<a href="#/branch/' + b.code + '"><span class="code">' + b.code + '</span>' +
             '<span class="grow" style="min-width:0;flex:1"><span class="ellipsis" style="display:block;font-weight:600">' + esc(b.name) + '</span>' +
-            '<span class="small ' + (a ? 'muted' : 'bad') + '">' + (a ? 'ล่าสุด ' + fmtDate(a.saved_at) : 'ยังไม่เคยประเมิน') + '</span></span>' +
+            '<span class="small ' + (a ? 'muted' : 'bad') + '">' + (a ? 'ล่าสุด ' + fmtDate(a.saved_at) + (scopeLabel(a) ? ' · ' + scopeLabel(a) : '') : 'ยังไม่เคยประเมิน') + '</span></span>' +
             '<span class="score ' + (a ? pctColor(a.total_pct) : 'muted') + '">' + (a ? a.total_pct + '%' : '–') + '</span></a>';
         }).join('') + '</div>';
     }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
@@ -293,7 +293,7 @@
         '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">ประวัติการประเมิน</h2><span class="small muted">' + list.length + ' ครั้ง</span></div>' +
         '<div class="list">' + list.map(function (x) {
           return '<a href="#/audit/' + esc(x.audit_id) + '"><span style="flex:1;min-width:0"><span style="display:block;font-weight:600">' + fmtDate(x.saved_at) + '</span>' +
-            '<span class="small muted ellipsis" style="display:block">โดย ASM' + (x.staff_name ? ' · Staff: ' + esc(x.staff_name) : '') + '</span></span>' +
+            '<span class="small muted ellipsis" style="display:block">โดย ASM' + (scopeLabel(x) ? ' · ' + scopeLabel(x) : '') + (x.staff_name ? ' · Staff: ' + esc(x.staff_name) : '') + '</span></span>' +
             '<span class="score ' + pctColor(x.total_pct) + '">' + x.total_pct + '%</span></a>';
         }).join('') + '</div>';
       store('mp_audits_' + b.code, list);
@@ -301,6 +301,11 @@
     }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
   }
 
+  // ระบุหมวดที่ประเมิน ถ้าบันทึกไม่ครบ 3 หมวด
+  function scopeLabel(a) {
+    var on = [['Store', a.store_pct], ['Merchandise', a.merch_pct], ['Staff', a.staff_pct]].filter(function (x) { return x[1] !== '' && x[1] != null; }).map(function (x) { return x[0]; });
+    return on.length && on.length < 3 ? 'เฉพาะ ' + on.join(' + ') : '';
+  }
   function sectionBars(a, dark) {
     var rows = [['Store', a.store_pct], ['Merchandise', a.merch_pct], ['Staff', a.staff_pct]];
     return '<div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">' + rows.map(function (r) {
@@ -323,10 +328,12 @@
       var ans = {}; try { ans = JSON.parse(a.answers_json || '{}'); } catch (e) {}
       var html = '<div class="card dark"><div class="small muted">สาขา ' + esc(a.branch_code) + ' · ' + esc(a.branch_name) + '</div>' +
         '<div style="font-size:36px;font-weight:700;color:' + (Number(a.total_pct) >= PASS_LINE ? '#8FB2FF' : '#FF9B5C') + '">' + a.total_pct + '%</div>' +
-        '<div class="small muted">' + fmtDate(a.audit_time || a.saved_at) + ' · โดย ASM</div>' + sectionBars(a, true) + '</div>';
+        '<div class="small muted">' + fmtDate(a.audit_time || a.saved_at) + ' · โดย ASM' + (scopeLabel(a) ? ' · ' + scopeLabel(a) : '') + '</div>' + sectionBars(a, true) + '</div>';
       SECTIONS.forEach(function (s) {
         html += '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">' + s.name + '</h2>' +
           (s.id === 'staff' && a.staff_name ? '<span class="small muted">' + esc(a.staff_name) + ' · ' + esc(a.staff_position) + '</span>' : '') + '</div>';
+        var sp = a[{ store: 'store_pct', merch: 'merch_pct', staff: 'staff_pct' }[s.id]];
+        if (sp === '' || sp == null) { html += '<div class="card small muted">ไม่ได้ประเมินหมวดนี้ในครั้งนี้</div>'; return; }
         s.items.forEach(function (t, i) {
           var r = ans[s.id + '-' + i] || {};
           html += '<div class="item ' + (r.v || '') + '"><div class="q"><span class="n">' + (i + 1) + '</span><span style="flex:1">' + esc(t) + '</span>' +
@@ -410,13 +417,19 @@
         '<div class="field" style="margin-top:12px"><label>ภาพเขียนด้วยมือ (ไม่บังคับ)</label>' + sketchBlock(sk) + '</div>';
 
       var remain = S.per.reduce(function (a, s) { return a + s.n - s.done; }, 0);
+      // บันทึกได้ทุกแท็บ: ต้องมีอย่างน้อย 1 หมวดที่ทำครบ และหมวดที่เริ่มทำแล้วต้องทำให้ครบ
+      var doneSecs = S.per.map(function (x, i) { return x.done === x.n ? SECTIONS[i].name : null; }).filter(Boolean);
+      var partial = S.per.map(function (x, i) { return x.done > 0 && x.done < x.n ? SECTIONS[i].name + ' (เหลือ ' + (x.n - x.done) + ' ข้อ)' : null; }).filter(Boolean);
+      var staffDone = S.per[2].done === S.per[2].n;
       var label, ready = false;
-      if (!last) label = 'ต่อไป: ' + SECTIONS[st.sec + 1].name;
-      else if (!st.branch) label = 'เลือกสาขาก่อนบันทึก';
-      else if (!whoOk) label = 'เลือกพนักงานในหมวด Staff ก่อน';
-      else if (!S.all) label = 'ยังเหลือ ' + remain + ' ข้อ';
-      else { label = 'บันทึกผลประเมิน' + (ph.list.length ? ' + รูป ' + ph.list.length : ''); ready = true; }
-      html += '</div><div class="bottombar"><div class="inner"><button class="btn" id="next"' + (!last || ready ? '' : ' disabled') + '>' + (st.saving ? 'กำลังบันทึก…' : label) + '</button></div></div>';
+      if (!st.branch) label = 'เลือกสาขาก่อนบันทึก';
+      else if (!doneSecs.length) label = 'ทำให้ครบอย่างน้อย 1 หมวดก่อนบันทึก';
+      else if (partial.length) label = 'ทำให้ครบ: ' + partial.join(', ');
+      else if (staffDone && !whoOk) label = 'เลือกพนักงานในหมวด Staff ก่อน';
+      else { label = 'บันทึก' + (doneSecs.length === SECTIONS.length ? 'ผลประเมิน' : ' ' + doneSecs.join(' + ')) + (ph.list.length ? ' + รูป ' + ph.list.length : ''); ready = true; }
+      html += '</div><div class="bottombar"><div class="inner">' +
+        (!last ? '<button class="btn ghost" id="next" style="flex:0 0 auto;width:auto;padding:0 14px">ต่อไป ›</button>' : '') +
+        '<button class="btn" id="save"' + (ready && !st.saving ? '' : ' disabled') + ' style="flex:1">' + (st.saving ? 'กำลังบันทึก…' : esc(label)) + '</button></div></div>';
       app.innerHTML = html;
       wireHeader();
       tick();
@@ -438,11 +451,11 @@
       wireSketch(sk, function () { var y = window.scrollY; draw(); window.scrollTo(0, y); });
       wirePhotos(ph, function () { var y = window.scrollY; draw(); window.scrollTo(0, y); });
       $('#allpass').onclick = function () { sec.items.forEach(function (t, i) { var k = st.sec + '-' + i; if (!st.marks[k]) st.marks[k] = 'pass'; }); saveDraft(); var y = window.scrollY; draw(); window.scrollTo(0, y); };
-      $('#next').onclick = function () {
-        if (!last) { st.sec++; draw(); window.scrollTo(0, 0); return; }
+      var nx = $('#next'); if (nx) nx.onclick = function () { st.sec++; draw(); window.scrollTo(0, 0); };
+      $('#save').onclick = function () {
         if (!ready || st.saving) return;
         if (ph.busy) { toast('รอเตรียมรูปสักครู่'); return; }
-        submit(S, who);
+        submit(S, staffDone ? who : null);
       };
     }
 
@@ -458,14 +471,14 @@
       SECTIONS.forEach(function (s, si) {
         s.items.forEach(function (t, i) {
           var k = si + '-' + i, v = st.marks[k];
-          answers[s.id + '-' + i] = { v: v, note: st.notes[k] || '' };
+          if (v) answers[s.id + '-' + i] = { v: v, note: st.notes[k] || '' };
           if (v === 'fail') failed.push(s.name + ': ' + t + (st.notes[k] ? ' (' + st.notes[k] + ')' : ''));
         });
       });
       var audit = {
         branch: st.branch, auditTime: new Date().toISOString(), auditorId: u.id, auditorName: u.name,
-        staffPosition: st.position, staffId: who.id, staffName: who.name,
-        storePct: S.per[0].pct, merchPct: S.per[1].pct, staffPct: S.per[2].pct, totalPct: S.total,
+        staffPosition: who ? st.position : '', staffId: who ? who.id : '', staffName: who ? who.name : '',
+        storePct: S.per[0].pct == null ? '' : S.per[0].pct, merchPct: S.per[1].pct == null ? '' : S.per[1].pct, staffPct: S.per[2].pct == null ? '' : S.per[2].pct, totalPct: S.total,
         passCount: S.P, failCount: S.F, failedItems: failed, note: st.note, answers: answers, sketch: sk.url, photos: photosPayload(ph)
       };
       api({ action: 'saveAudit', audit: audit }, true).then(function () {
