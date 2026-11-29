@@ -138,7 +138,7 @@
     if (parts[0] === 'bmeval' && parts[1] === 'new' && u.role === 'ASM') return viewBmEvalForm();
     if (parts[0] === 'bmeval' && parts[1]) return viewBmEvalDetail(parts[1]);
     if (parts[0] === 'bmeval' && u.role === 'ASM') return viewBmEvalList();
-    if (parts[0] === 'history') return viewHistory(u.role === 'ASM' ? parts[1] : u.branch);
+    if (parts[0] === 'history') return u.role === 'ASM' ? (parts[1] ? viewHistory(parts[1]) : viewHistoryOverview()) : viewHistory(u.branch);
     if (parts[0] === 'am' && u.role === 'ASM') {
       if (parts[1] === 'roleplay') return viewBmRoleplay();
       if (parts[1] === 'score' && parts[2]) return viewBmScore(parts[3], parts[2]);
@@ -1491,7 +1491,7 @@
 
   function viewHistory(code) {
     var u = user(), isAm = u.role === 'ASM';
-    var st = { code: code || store('mp_am_branch') || '', month: 'all', open: '', team: null, logs: null, err: '' };
+    var st = { code: code || '', month: store('mp_hist_month') || 'all', open: '', team: null, logs: null, err: '' };
     var DEVS = C.roleplayDevices || [];
     app.innerHTML = '<div class="wrap">' + header(isAm ? 'ASM · รายงานรายสาขา' : 'สาขา ' + u.branch, 'ประวัติการฝึกทีม', true) + '<div id="body">' + loading() + '</div></div>';
     wireHeader();
@@ -1585,11 +1585,80 @@
       wire();
     }
     function wire() {
-      var b = $('#br'); if (b) b.onchange = function (e) { st.code = e.target.value; store('mp_am_branch', st.code); st.open = ''; load(); };
-      var m = $('#m'); if (m) m.onchange = function (e) { st.month = e.target.value; draw(); };
+      var b = $('#br'); if (b) b.onchange = function (e) { if (e.target.value) location.replace('#/history/' + e.target.value); };
+      var m = $('#m'); if (m) m.onchange = function (e) { st.month = e.target.value; store('mp_hist_month', st.month); draw(); };
       app.querySelectorAll('[data-open]').forEach(function (el) { el.onclick = function () { var id = el.getAttribute('data-open'); st.open = st.open === id ? '' : id; var y = window.scrollY; draw(); window.scrollTo(0, y); }; });
     }
     load();
+  }
+
+
+  /* ---------------- ASM · ภาพรวมการฝึกของ BM ทั้ง 17 สาขา ---------------- */
+  function viewHistoryOverview() {
+    var st = { month: store('mp_hist_month') || monthKey(new Date()), logs: null, teams: {}, err: '' };
+    if (st.month !== 'all' && !/^\d{4}-\d{2}$/.test(st.month)) st.month = monthKey(new Date());
+    app.innerHTML = '<div class="wrap">' + header('ASM · 17 สาขา', 'รายงานการฝึกของ BM', true) + '<div id="body">' + loading('กำลังรวบรวมข้อมูลทุกสาขา…') + '</div></div>';
+    wireHeader();
+    Promise.all([api({ action: 'logs', limit: 5000 })].concat(BRANCHES.map(function (b) {
+      return loadTeam(b.code).then(function (t) { st.teams[b.code] = t; }).catch(function () { st.teams[b.code] = []; });
+    }))).then(function (r) { st.logs = (r[0].logs || []).filter(function (l) { return l.type === 'score' || l.type === 'demo'; }); draw(); })
+      .catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
+
+    function draw() {
+      var months = {}; months[monthKey(new Date())] = 1; st.logs.forEach(function (l) { months[monthKey(l.saved_at)] = 1; });
+      var mlist = Object.keys(months).filter(Boolean).sort().reverse();
+      var inM = function (l) { return st.month === 'all' || monthKey(l.saved_at) === st.month; };
+      var rows = BRANCHES.map(function (b) {
+        var team = st.teams[b.code] || [], ids = {}; team.forEach(function (m) { ids[m.id] = 1; });
+        var L = st.logs.filter(function (l) { return String(l.branch_code) === b.code; });
+        var bm = L.filter(function (l) { return l.bm_name !== 'ASM' && inM(l); });
+        var sc = bm.filter(function (l) { return l.type === 'score'; });
+        var rp = sc.filter(function (l) { return rpInfo(l); });
+        var trained = {}; sc.forEach(function (l) { if (ids[l.staff_id]) trained[l.staff_id] = 1; });
+        var pia = team.filter(function (m) { return m.position === 'PIA'; });
+        var mx = demoMatrix(L, pia);
+        var full = pia.filter(function (m) { return mx[m.id].filter(Boolean).length === C.demoDevices.length; }).length;
+        var am = L.filter(function (l) { return l.bm_name === 'ASM' && l.type === 'score' && inM(l); }).length;
+        var lastAt = bm.length ? bm[0].saved_at : '';
+        var cov = team.length ? Math.round(Object.keys(trained).length / team.length * 100) : null;
+        return { b: b, team: team.length, trained: Object.keys(trained).length, cov: cov, rp: rp.length, real: sc.length - rp.length, avg: avgOf(sc.map(function (l) { return l.pct; })), pia: pia.length, full: full, am: am, last: lastAt };
+      });
+      rows.sort(function (x, y) { return (x.cov == null ? 999 : x.cov) - (y.cov == null ? 999 : y.cov) || x.rp - y.rp; });
+      var tTeam = rows.reduce(function (a, r) { return a + r.team; }, 0), tTr = rows.reduce(function (a, r) { return a + r.trained; }, 0);
+      var tRp = rows.reduce(function (a, r) { return a + r.rp; }, 0), tReal = rows.reduce(function (a, r) { return a + r.real; }, 0);
+      var none = rows.filter(function (r) { return !r.rp && !r.real; }).length;
+      var zoneAvg = avgOf(st.logs.filter(function (l) { return l.type === 'score' && l.bm_name !== 'ASM' && inM(l); }).map(function (l) { return l.pct; }));
+      // หัวข้อที่พลาดบ่อยทั้งโซน
+      var miss = {}; st.logs.filter(function (l) { return l.type === 'score' && inM(l); }).forEach(function (l) { String(l.failed_items || '').split(' | ').filter(Boolean).forEach(function (f) { miss[f] = miss[f] || {}; miss[f][l.branch_code] = (miss[f][l.branch_code] || 0) + 1; }); });
+      var tops = Object.keys(miss).map(function (k) { var n = 0; Object.keys(miss[k]).forEach(function (c) { n += miss[k][c]; }); return { t: k, n: n, br: Object.keys(miss[k]) }; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 5);
+
+      var html =
+        '<div class="field"><label for="m">ช่วงเวลา</label><select id="m" class="input">' + mlist.map(function (k) { return '<option value="' + k + '"' + (k === st.month ? ' selected' : '') + '>' + esc(monthLabel(k)) + '</option>'; }).join('') +
+        '<option value="all"' + (st.month === 'all' ? ' selected' : '') + '>ทั้งหมด</option></select></div>' +
+        '<div class="grid2" style="margin-top:12px">' +
+        '<div class="card dark stat"><div class="label">พนักงานที่ BM ฝึกแล้ว</div><div class="value">' + tTr + '/' + tTeam + '</div><div class="tiny muted">' + (tTeam ? Math.round(tTr / tTeam * 100) : 0) + '% ของทั้งโซน</div></div>' +
+        '<div class="card stat"><div class="label">Role-play / ขายจริง</div><div class="value">' + tRp + ' <span class="small muted">/ ' + tReal + '</span></div><div class="tiny muted">ครั้ง</div></div>' +
+        '<div class="card stat"><div class="label">คะแนนเฉลี่ยทั้งโซน</div><div class="value ' + pctColor(zoneAvg) + '">' + pctTxt(zoneAvg) + '</div></div>' +
+        '<div class="card stat"><div class="label">สาขาที่ BM ยังไม่ฝึก</div><div class="value ' + (none ? 'bad' : 'good') + '">' + none + '</div><div class="tiny muted">จาก 17 สาขา</div></div></div>' +
+
+        '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">รายสาขา</h2><span class="small muted">แตะสาขาเพื่อดูรายคน</span></div>' +
+        '<div class="list ov">' + rows.map(function (r) {
+          var c = r.cov;
+          return '<a href="#/history/' + r.b.code + '"><span class="code">' + r.b.code + '</span>' +
+            '<span style="flex:1;min-width:0"><span class="ellipsis" style="display:block;font-weight:600">' + esc(r.b.name.replace(/^Studio ?7-?/, '')) + '</span>' +
+            '<span class="row" style="gap:8px;margin-top:4px">' + bar(c) + '<span class="small" style="flex:none;font-weight:700">' + r.trained + '/' + r.team + ' คน</span></span>' +
+            '<span class="tiny muted" style="display:block;margin-top:3px">' +
+            (r.rp || r.real ? 'Role-play ' + r.rp + ' · ขายจริง ' + r.real + ' · เฉลี่ย <b class="' + pctColor(r.avg) + '">' + pctTxt(r.avg) + '</b>' : '<b class="bad">BM ยังไม่ได้ฝึกทีม</b>') +
+            ' · Demo ' + r.full + '/' + r.pia + ' PIA' + (r.am ? ' · ASM เช็ก ' + r.am : '') + (r.last ? ' · ล่าสุด ' + shortDate(r.last) : '') + '</span></span>' +
+            '<span class="score ' + pctColor(c) + '" style="min-width:48px">' + (c == null ? '–' : c + '%') + '</span></a>';
+        }).join('') + '</div>' +
+        '<p class="tiny muted" style="margin:8px 4px 0">% = พนักงานที่ BM ฝึกหรือประเมินแล้ว ÷ ทีมทั้งหมด · เรียงจากสาขาที่ฝึกน้อยที่สุด · ไม่นับครั้งที่ ASM เช็กเอง</p>' +
+        '<div class="card" style="margin-top:14px"><h2 class="h2">หัวข้อที่พนักงานพลาดบ่อยทั้งโซน</h2>' + (tops.length ? tops.map(function (t) {
+          return '<div style="padding:8px 0;border-top:1px solid #ECEEF1"><div class="row between"><span class="small" style="flex:1">' + esc(t.t) + '</span><b class="small bad">' + t.n + ' ครั้ง</b></div><div class="tiny muted">สาขา ' + t.br.join(', ') + '</div></div>';
+        }).join('') : '<p class="small muted" style="margin:8px 0 0">ยังไม่มีข้อมูล</p>') + '</div>';
+      $('#body').innerHTML = html;
+      $('#m').onchange = function (e) { st.month = e.target.value; store('mp_hist_month', st.month); draw(); };
+    }
   }
 
   render();

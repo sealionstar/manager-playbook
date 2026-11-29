@@ -234,3 +234,7 @@ details > summary::before { content: '▸ '; } details[open] > summary::before {
 /* v3.4 · multi-branch BM */
 .branch-bar { margin: -4px 0 14px; display: flex; flex-direction: column; gap: 6px; }
 .branch-bar .choice { min-height: 44px; padding: 4px 14px; text-align: left; }
+
+.list.ov > a { align-items: flex-start; }
+.list.ov .code { margin-top: 2px; }
+.list.ov .score { margin-top: 2px; }
