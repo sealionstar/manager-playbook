@@ -219,47 +219,171 @@
   }
   function loading(msg) { return '<div class="center"><div class="spinner"></div>' + esc(msg || 'กำลังโหลด…') + '</div>'; }
 
+  /* ---------------- สถานะ เขียว / เหลือง / แดง (Store · Staff · BM) ---------------- */
+  // เกณฑ์สี: เขียว ≥ g · เหลือง ≥ y · ต่ำกว่านั้นแดง
+  var TL = { store: { g: 90, y: 75 }, staff: { g: 80, y: 60 }, bm: { g: 80, y: 70 } };
+  // ข้อหลัก: ไม่ผ่านข้อใดข้อหนึ่ง → สีสูงสุดได้แค่เหลือง
+  var MUST = { 'store-2': 1, 'store-4': 1, 'staff-4': 1, 'staff-6': 1, 'staff-7': 1 };
+  var TL_NAME = { g: 'เขียว', y: 'เหลือง', r: 'แดง' };
+  var PARTS = [['store', 'Store', 'ร้าน + สินค้า'], ['staff', 'Staff', 'บริการ + ขาย'], ['bm', 'BM', 'เกรดประจำเดือน']];
+  var PART_SECS = { store: ['store', 'merch'], staff: ['staff'] };
+
+  function secOf(id) { return SECTIONS.filter(function (s) { return s.id === id; })[0]; }
+  function tlLevel(part, pct, mustFail) {
+    if (pct == null || isNaN(pct)) return '';
+    var t = TL[part], lv = pct >= t.g ? 'g' : pct >= t.y ? 'y' : 'r';
+    return mustFail && lv === 'g' ? 'y' : lv;
+  }
+  function tl(lv, txt, cls) { return '<span class="tl ' + (lv || 'n') + (cls ? ' ' + cls : '') + '">' + txt + '</span>'; }
+
+  // คะแนน Store (Store + Merchandise) และ Staff จากผลประเมินหน้าร้าน 1 ครั้ง
+  function auditPart(a, part) {
+    var ans = {}; try { ans = JSON.parse(a.answers_json || '{}'); } catch (e) {}
+    var fails = [], pass = [], per = {};
+    PART_SECS[part].forEach(function (sid) {
+      var s = secOf(sid), p = 0, f = 0;
+      s.items.forEach(function (t, i) {
+        var k = sid + '-' + i, r = ans[k];
+        if (!r || !r.v) return;
+        var o = { k: k, t: t == null ? (RETIRED[k] || '') : t, note: r.note || '', must: !!MUST[k], sec: s.name };
+        if (r.v === 'pass') { p++; pass.push(o); } else if (r.v === 'fail') { f++; fails.push(o); }
+      });
+      per[sid] = { p: p, n: p + f };
+    });
+    var P = pass.length, F = fails.length;
+    var pct = P + F ? Math.round(P / (P + F) * 100) : null;
+    if (pct == null) pct = part === 'store' ? avgOf([a.store_pct, a.merch_pct]) : avgOf([a.staff_pct]);
+    fails.sort(function (x, y) { return y.must - x.must; });
+    var mustFail = fails.some(function (x) { return x.must; });
+    return { pct: pct, lv: tlLevel(part, pct, mustFail), fails: fails, pass: pass, per: per, mustFail: mustFail, a: a };
+  }
+  function emptyPart() { return { pct: null, lv: '', fails: [], pass: [], per: {} }; }
+
+  // คะแนน BM จากผลประเมิน BM 1 ครั้ง
+  function evalPart(e) {
+    if (!e) return { pct: null, lv: '', grade: '–', weak: [], strong: [] };
+    var t = Number(e.total_score), sec = {};
+    try { sec = JSON.parse(e.sections_json || '{}'); } catch (er) {}
+    var weak = [], strong = [];
+    (C.bmEvalSections || []).forEach(function (s) {
+      var x = sec[s.id]; if (!x) return;
+      (x.p < x.n ? weak : strong).push({ name: s.name, p: x.p, n: x.n });
+    });
+    var pct = e.total_score === '' || isNaN(t) ? null : t;
+    return { pct: pct, lv: tlLevel('bm', pct, false), grade: e.grade || gradeOf(pct), weak: weak, strong: strong, e: e };
+  }
+
+  // สถานะทุกสาขาในเดือนที่เลือก (ใช้ผลล่าสุดของแต่ละส่วน)
+  function zoneStatus(audits, evals, month) {
+    var inM = function (k) { return month === 'all' || k === month; };
+    var res = {};
+    BRANCHES.forEach(function (b) { res[b.code] = { b: b, a: null, e: null, store: emptyPart(), staff: emptyPart() }; });
+    audits.forEach(function (a) {
+      var r = res[a.branch_code]; if (!r || !inM(monthKey(a.saved_at))) return;
+      if (!r.a) r.a = a;
+      ['store', 'staff'].forEach(function (p) {
+        if (r[p].pct != null) return;
+        var x = auditPart(a, p); if (x.pct != null) r[p] = x;
+      });
+    });
+    evals.forEach(function (e) { var r = res[e.branch_code]; if (r && !r.e && inM(String(e.period))) r.e = e; });
+    return BRANCHES.map(function (b) {
+      var r = res[b.code];
+      r.bm = evalPart(r.e);
+      r.lvs = [r.store.lv, r.staff.lv, r.bm.lv];
+      r.reds = r.lvs.filter(function (x) { return x === 'r'; }).length;
+      r.yels = r.lvs.filter(function (x) { return x === 'y'; }).length;
+      r.done = !!(r.a || r.e);
+      return r;
+    }).sort(function (x, y) {
+      if (x.done !== y.done) return x.done ? -1 : 1;
+      if (x.reds !== y.reds) return y.reds - x.reds;
+      if (x.yels !== y.yels) return y.yels - x.yels;
+      var s = function (r) { return (r.store.pct == null ? 100 : r.store.pct) + (r.staff.pct == null ? 100 : r.staff.pct) + (r.bm.pct == null ? 100 : r.bm.pct); };
+      return s(x) - s(y);
+    });
+  }
+  function needText(r) {
+    if (!r.done) return '<span class="tiny muted">ยังไม่ประเมินช่วงนี้</span>';
+    var names = function (lv) { return PARTS.filter(function (p) { return r[p[0]].lv === lv; }).map(function (p) { return p[1]; }); };
+    var red = names('r'), yel = names('y'), miss = PARTS.filter(function (p) { return !r[p[0]].lv; }).map(function (p) { return p[1]; });
+    var t = red.length ? '<span class="tl-t r">ต้องปรับ: ' + red.join(', ') + '</span>' : yel.length ? '<span class="tl-t y">จับตา: ' + yel.join(', ') + '</span>' : '<span class="tl-t g">ผ่านทุกส่วนที่ประเมิน</span>';
+    if (red.length && yel.length) t += ' <span class="tiny muted">· จับตา ' + yel.join(', ') + '</span>';
+    if (miss.length) t += ' <span class="tiny muted">· ยังไม่ประเมิน ' + miss.join(', ') + '</span>';
+    return t;
+  }
+  function partCell(r, p) {
+    var x = r[p];
+    if (!x.lv) return tl('', '–');
+    return tl(x.lv, p === 'bm' ? esc(x.grade) : x.pct);
+  }
+  function tlCount(rows, p) { var c = { g: 0, y: 0, r: 0 }; rows.forEach(function (r) { if (r[p].lv) c[r[p].lv]++; }); return c; }
+  function tlBar(c) {
+    var tot = c.g + c.y + c.r;
+    if (!tot) return '<div class="tlbar"><i class="n" style="flex:1">ยังไม่มีข้อมูล</i></div>';
+    return '<div class="tlbar">' + ['g', 'y', 'r'].filter(function (k) { return c[k]; }).map(function (k) { return '<i class="' + k + '" style="flex:' + c[k] + '">' + c[k] + '</i>'; }).join('') + '</div>';
+  }
+  function tlLegend() {
+    return '<p class="tiny muted" style="margin:8px 4px 0">เขียว · Store ≥' + TL.store.g + '% · Staff ≥' + TL.staff.g + '% · BM เกรด A–B (≥' + TL.bm.g + ')' +
+      ' &nbsp;|&nbsp; แดง · Store &lt;' + TL.store.y + '% · Staff &lt;' + TL.staff.y + '% · BM เกรด D (&lt;' + TL.bm.y + ')' +
+      ' &nbsp;|&nbsp; ข้อหลักไม่ผ่าน = ไม่เกินเหลือง</p>';
+  }
+  // ข้อที่ไม่ผ่านบ่อย (นับจำนวนสาขา) ของส่วนที่เลือก
+  function topFails(rows, part) {
+    var cnt = {};
+    rows.forEach(function (r) {
+      (part ? [part] : ['store', 'staff']).forEach(function (p) {
+        if (p === 'bm') { r.bm.weak.forEach(function (w) { var k = 'BM|' + w.name; cnt[k] = cnt[k] || { p: 'BM', t: w.name, br: [] }; cnt[k].br.push(r.b.code); }); return; }
+        r[p].fails.forEach(function (f) { var k = f.k; cnt[k] = cnt[k] || { p: p === 'store' ? 'Store' : 'Staff', t: f.t, must: f.must, br: [] }; cnt[k].br.push(r.b.code); });
+      });
+    });
+    return Object.keys(cnt).map(function (k) { return cnt[k]; }).sort(function (a, b) { return b.br.length - a.br.length; });
+  }
+  function topFailsCard(list, title) {
+    return '<div class="card"><h2 class="h2">' + esc(title) + '</h2>' + (list.length ? '<div style="margin-top:6px">' + list.slice(0, 6).map(function (t) {
+      return '<div style="padding:8px 0;border-top:1px solid #ECEEF1"><div class="row between" style="align-items:flex-start"><span class="small" style="flex:1"><span class="chip" style="margin-right:6px">' + t.p + '</span>' + esc(t.t) +
+        (t.must ? ' <span class="chip orange">ข้อหลัก</span>' : '') + '</span><b class="small bad" style="flex:none">' + t.br.length + ' สาขา</b></div>' +
+        '<div class="tiny muted" style="margin-top:2px">สาขา ' + t.br.join(', ') + '</div></div>';
+    }).join('') + '</div>' : '<p class="small muted" style="margin:8px 0 0">ยังไม่มีข้อที่ไม่ผ่านในช่วงนี้</p>') + '</div>';
+  }
+  function shortName(b) { return esc(b.name.replace(/^Studio ?7-?/, '')); }
+  function tlHead() {
+    return '<div class="tl-head"><span style="flex:1">สาขา</span><span>Store</span><span>Staff</span><span>BM</span></div>';
+  }
+  function loadZone(month) {
+    return Promise.all([
+      api({ action: 'audits', limit: 2000 }),
+      api({ action: 'evals', limit: 300 }).catch(function () { return { evals: [] }; })
+    ]).then(function (r) { return { audits: r[0].audits || [], evals: r[1].evals || [] }; });
+  }
+
   /* ---------------- AM home ---------------- */
   function viewAmHome() {
     var u = user();
     app.innerHTML = '<div class="wrap">' + header('ASM · ' + u.branchName, 'สวัสดี คุณ' + u.name.split(' ')[0]) +
-      '<div class="grid2"><button class="btn" id="start">เริ่มประเมินหน้าร้าน</button><a class="btn ghost" href="#/results">ผลประเมินหน้าร้าน</a></div>' +
-      '<div class="grid2" style="margin-top:10px"><a class="btn dark" href="#/bmeval/new">ประเมิน BM</a><a class="btn ghost" href="#/bmeval">ผลประเมิน BM</a></div>' +
-      '<div class="grid2" style="margin-top:10px"><a class="btn ghost" href="#/history">รายงานการฝึกของ BM</a><a class="btn ghost" href="#/am/roleplay">Role-play หน้าร้าน</a></div>' +
+      '<div class="grid2"><button class="btn" id="start">เริ่มประเมินหน้าร้าน</button><a class="btn dark" href="#/bmeval/new">ประเมิน BM</a></div>' +
+      '<div class="grid2" style="margin-top:10px"><a class="btn ghost" href="#/results">รายงาน Store · Staff · BM</a><a class="btn ghost" href="#/history">การฝึกของ BM</a></div>' +
       '<div id="body" style="margin-top:14px">' + loading() + '</div></div>';
     wireHeader();
     $('#start').onclick = function () { go('#/audit/new'); };
-    api({ action: 'audits', limit: 500 }).then(function (j) {
-      var audits = j.audits || [];
-      var now = new Date(), ym = now.getFullYear() + '-' + now.getMonth();
-      var latest = {}, monthSet = {};
-      audits.forEach(function (a) {
-        if (!latest[a.branch_code]) latest[a.branch_code] = a;
-        var d = new Date(a.saved_at);
-        if (d.getFullYear() + '-' + d.getMonth() === ym) monthSet[a.branch_code] = true;
-      });
-      var monthCount = Object.keys(monthSet).length;
-      var scored = BRANCHES.map(function (b) { return latest[b.code]; }).filter(Boolean);
-      var avg = scored.length ? Math.round(scored.reduce(function (s, a) { return s + Number(a.total_pct || 0); }, 0) / scored.length) : null;
-      var below = scored.filter(function (a) { return Number(a.total_pct) < PASS_LINE; }).length;
-      var rows = BRANCHES.slice().sort(function (x, y) {
-        var a = latest[x.code], b = latest[y.code];
-        if (!a && !b) return 0; if (!a) return -1; if (!b) return 1;
-        return Number(a.total_pct) - Number(b.total_pct);
-      });
+    var month = monthKey(new Date());
+    loadZone().then(function (d) {
+      var rows = zoneStatus(d.audits, d.evals, month);
+      var auditedN = rows.filter(function (r) { return r.a; }).length;
+      var tops = topFails(rows);
       $('#body').innerHTML =
-        '<div class="grid3">' +
-        '<div class="card dark stat"><div class="label">ประเมินเดือนนี้</div><div class="value">' + monthCount + '/17</div></div>' +
-        '<div class="card stat"><div class="label">คะแนนเฉลี่ย</div><div class="value ' + pctColor(avg) + '">' + (avg == null ? '–' : avg + '%') + '</div></div>' +
-        '<div class="card stat"><div class="label">ต่ำกว่า ' + PASS_LINE + '%</div><div class="value bad">' + below + '</div></div></div>' +
-        '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">ทุกสาขา</h2><span class="small muted">เรียงจากที่ต้องดูก่อน</span></div>' +
-        '<div class="list">' + rows.map(function (b) {
-          var a = latest[b.code];
-          return '<a href="#/branch/' + b.code + '"><span class="code">' + b.code + '</span>' +
-            '<span class="grow" style="min-width:0;flex:1"><span class="ellipsis" style="display:block;font-weight:600">' + esc(b.name) + '</span>' +
-            '<span class="small ' + (a ? 'muted' : 'bad') + '">' + (a ? 'ล่าสุด ' + fmtDate(a.saved_at) + (scopeLabel(a) ? ' · ' + scopeLabel(a) : '') : 'ยังไม่เคยประเมิน') + '</span></span>' +
-            '<span class="score ' + (a ? pctColor(a.total_pct) : 'muted') + '">' + (a ? a.total_pct + '%' : '–') + '</span></a>';
-        }).join('') + '</div>';
+        '<div class="card"><div class="row between"><h2 class="h2">สถานะโซนเดือนนี้</h2><span class="small muted">ประเมินหน้าร้าน ' + auditedN + '/17</span></div>' +
+        '<div class="tl-grid">' + PARTS.map(function (p) { return '<span class="small" style="font-weight:600">' + p[1] + '</span>' + tlBar(tlCount(rows, p[0])); }).join('') + '</div>' +
+        (tops.length ? '<div class="small muted" style="margin-top:10px;padding-top:8px;border-top:1px solid #ECEEF1">ปัญหาที่เจอบ่อยสุด · <b class="bad">' + tops[0].p + ': ' + esc(tops[0].t) + ' (' + tops[0].br.length + ' สาขา)</b></div>' : '') +
+        '</div>' +
+        '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">ทุกสาขา</h2><span class="small muted">แดงเยอะสุดขึ้นก่อน</span></div>' +
+        '<div class="list tl-list">' + tlHead() + rows.map(function (r) {
+          var href = r.a ? '#/audit/' + esc(r.a.audit_id) : '#/branch/' + r.b.code;
+          return '<a href="' + href + '">' +
+            '<span style="flex:1;min-width:0"><span class="ellipsis" style="display:block;font-weight:600"><span class="tl-code">' + r.b.code + '</span> ' + shortName(r.b) + '</span>' +
+            '<span class="small" style="display:block">' + needText(r) + '</span></span>' +
+            partCell(r, 'store') + partCell(r, 'staff') + partCell(r, 'bm') + '</a>';
+        }).join('') + '</div>' + tlLegend();
     }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
   }
 
@@ -318,7 +442,7 @@
     }).join('') + '</div>';
   }
 
-  /* ---------------- audit detail ---------------- */
+  /* ---------------- audit detail (แบ่ง Store · Staff · BM) ---------------- */
   function viewAuditDetail(id) {
     app.innerHTML = '<div class="wrap">' + header('ผลประเมินหน้าร้าน', 'รายละเอียด', true) + '<div id="body">' + loading() + '</div></div>';
     wireHeader();
@@ -326,31 +450,92 @@
     var params = { action: 'audits', limit: 500 };
     if (u.role !== 'ASM') params.branch = u.branch;
     api(params).then(function (j) {
-      var a = (j.audits || []).filter(function (x) { return String(x.audit_id) === String(id); })[0];
+      var all = j.audits || [];
+      var a = all.filter(function (x) { return String(x.audit_id) === String(id); })[0];
       if (!a) { $('#body').innerHTML = '<div class="alert">ไม่พบผลประเมินนี้</div>'; return; }
-      var ans = {}; try { ans = JSON.parse(a.answers_json || '{}'); } catch (e) {}
-      var html = '<div class="card dark"><div class="small muted">สาขา ' + esc(a.branch_code) + ' · ' + esc(a.branch_name) + '</div>' +
-        '<div style="font-size:36px;font-weight:700;color:' + (Number(a.total_pct) >= PASS_LINE ? '#8FB2FF' : '#FF9B5C') + '">' + a.total_pct + '%</div>' +
-        '<div class="small muted">' + fmtDate(a.audit_time || a.saved_at) + ' · โดย ASM' + (scopeLabel(a) ? ' · ' + scopeLabel(a) : '') + '</div>' + sectionBars(a, true) + '</div>';
-      SECTIONS.forEach(function (s) {
-        html += '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">' + s.name + '</h2>' +
-          (s.id === 'staff' && a.staff_name ? '<span class="small muted">' + esc(a.staff_name) + ' · ' + esc(a.staff_position) + '</span>' : '') + '</div>';
-        var sp = a[{ store: 'store_pct', merch: 'merch_pct', staff: 'staff_pct' }[s.id]];
-        if (sp === '' || sp == null) { html += '<div class="card small muted">ไม่ได้ประเมินหมวดนี้ในครั้งนี้</div>'; return; }
-        var no = 0;
-        s.items.forEach(function (t, i) {
-          var r = ans[s.id + '-' + i] || {};
-          if (t == null) { if (!r.v) return; t = RETIRED[s.id + '-' + i] || ''; }
-          no++;
-          html += '<div class="item ' + (r.v || '') + '"><div class="q"><span class="n">' + no + '</span><span style="flex:1">' + esc(t) + '</span>' +
-            '<b class="small ' + (r.v === 'pass' ? 'good' : r.v === 'fail' ? 'bad' : 'muted') + '">' + (r.v === 'pass' ? 'ผ่าน' : r.v === 'fail' ? 'ไม่ผ่าน' : '–') + '</b></div>' +
-            (r.note ? '<div class="small muted" style="margin-top:6px">หมายเหตุ: ' + esc(r.note) + '</div>' : '') + '</div>';
-        });
+      return api({ action: 'evals', branch: a.branch_code, limit: 24 }).catch(function () { return { evals: [] }; }).then(function (ej) {
+        var mk = monthKey(a.saved_at);
+        var e = (ej.evals || []).filter(function (x) { return String(x.period) === mk; })[0] || null;
+        render_(a, all.filter(function (x) { return String(x.branch_code) === String(a.branch_code); }), e);
       });
-      if (a.note) html += '<div class="card" style="margin-top:14px"><h2 class="h2">โน้ตเพิ่มเติม</h2><p class="small" style="margin:8px 0 0;white-space:pre-wrap">' + esc(a.note) + '</p></div>';
-      html += photosView(a.photos_json) + sketchView(a.sketch_url);
-      $('#body').innerHTML = html;
     }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
+
+    function render_(a, hist, e) {
+      var b = branch(a.branch_code) || { code: a.branch_code, name: a.branch_name || '' };
+      var top = app.querySelector('.top');
+      if (top) { top.querySelector('.eyebrow').textContent = 'สาขา ' + b.code + ' · ประเมิน ' + fmtDate(a.audit_time || a.saved_at) + ' โดย ASM'; top.querySelector('.h1').textContent = b.name.replace(/^Studio ?7-?/, ''); }
+      var P = { store: auditPart(a, 'store'), staff: auditPart(a, 'staff'), bm: evalPart(e) };
+      var photos = []; try { photos = JSON.parse(a.photos_json || '[]') || []; } catch (er) {}
+      var used = {};
+
+      // กล่องสี 3 ส่วน
+      var html = '<div class="grid3">' + PARTS.map(function (p) {
+        var x = P[p[0]];
+        return '<div class="tl-box ' + (x.lv || 'n') + '"><span class="small">' + p[1] + '</span><b>' + (x.pct == null ? '–' : p[0] === 'bm' ? esc(x.grade) : x.pct + '%') + '</b>' +
+          '<span class="tiny">' + (x.lv ? TL_NAME[x.lv] + (p[0] === 'bm' ? ' · ' + x.pct : '') : 'ยังไม่ประเมิน') + '</span></div>';
+      }).join('') + '</div>';
+
+      // สิ่งที่ต้องปรับก่อน: ข้อหลักที่ไม่ผ่าน → ข้ออื่นในส่วนที่แดง → หมวด BM ที่ยังไม่ผ่าน (ไม่เกิน 3)
+      var todo = [];
+      ['staff', 'store'].forEach(function (p) { P[p].fails.forEach(function (f) { if (f.must) todo.push((p === 'store' ? 'Store' : 'Staff') + ' · ' + f.t); }); });
+      ['staff', 'store'].forEach(function (p) { if (P[p].lv === 'r') P[p].fails.forEach(function (f) { if (!f.must) todo.push((p === 'store' ? 'Store' : 'Staff') + ' · ' + f.t); }); });
+      if (P.bm.lv && P.bm.lv !== 'g') P.bm.weak.forEach(function (w) { todo.push('BM · ' + w.name + ' (ผ่าน ' + w.p + '/' + w.n + ')'); });
+      todo = todo.filter(function (t, i) { return todo.indexOf(t) === i; }).slice(0, 3);
+      html += todo.length ?
+        '<div class="card tl-todo" style="margin-top:12px"><h2 class="h2">สิ่งที่สาขานี้ต้องปรับก่อน</h2><ol class="small" style="margin:8px 0 0;padding-left:20px">' + todo.map(function (t) { return '<li style="margin:4px 0">' + esc(t) + '</li>'; }).join('') + '</ol></div>' :
+        '<div class="card" style="margin-top:12px"><h2 class="h2 good">ผ่านทุกส่วนที่ประเมิน</h2><p class="small muted" style="margin:6px 0 0">รักษามาตรฐานนี้ไว้</p></div>';
+
+      // Store · Staff
+      ['store', 'staff'].forEach(function (p) {
+        var x = P[p], name = p === 'store' ? 'Store' : 'Staff';
+        html += '<div class="card" style="margin-top:12px"><div class="row between"><h2 class="h2">' + name + '</h2>' +
+          (x.lv ? tl(x.lv, x.pct + '% · ไม่ผ่าน ' + x.fails.length + '/' + (x.fails.length + x.pass.length), 'wide') : '') + '</div>';
+        if (!x.lv) { html += '<p class="small muted" style="margin:6px 0 0">ไม่ได้ประเมินส่วนนี้ในครั้งนี้</p></div>'; return; }
+        html += '<div class="tiny muted" style="margin-top:2px">' + (p === 'store' ?
+          PART_SECS.store.map(function (sid) { var q = x.per[sid] || { p: 0, n: 0 }; return (sid === 'store' ? 'ร้าน ' : 'สินค้า ') + (q.n ? q.p + '/' + q.n : '–'); }).join(' · ') :
+          (a.staff_name ? 'ประเมิน: ' + esc(a.staff_name) + ' · ' + esc(a.staff_position) : '')) + '</div>';
+        x.fails.forEach(function (f) {
+          var pics = photos.filter(function (ph, i) { var hit = ph.caption === f.sec + ': ' + f.t; if (hit) used[i] = 1; return hit; });
+          html += '<div class="tl-item"><span class="x" aria-hidden="true">✕</span><span style="flex:1;min-width:0">' + esc(f.t) +
+            (f.must ? ' <span class="chip orange">ข้อหลัก</span>' : '') + (p === 'store' ? ' <span class="tiny muted">· ' + esc(f.sec) + '</span>' : '') +
+            (f.note ? '<div class="small muted" style="margin-top:2px">หมายเหตุ: ' + esc(f.note) + '</div>' : '') +
+            (pics.length ? '<div class="thumbs view" style="margin-top:6px">' + pics.map(function (ph) { return '<a class="thumb" href="' + esc(String(ph.url).replace('sz=w1600', 'sz=w2400')) + '" target="_blank" rel="noopener"><img src="' + esc(ph.url) + '" alt="' + esc(ph.caption) + '" loading="lazy"></a>'; }).join('') + '</div>' : '') +
+            '</span></div>';
+        });
+        if (x.pass.length) html += '<details class="tl-pass"><summary class="small">ดูข้อที่ผ่าน ' + x.pass.length + ' ข้อ</summary>' +
+          x.pass.map(function (f) { return '<div class="tl-item"><span class="ok" aria-hidden="true">✓</span><span style="flex:1">' + esc(f.t) + (f.note ? '<div class="small muted">หมายเหตุ: ' + esc(f.note) + '</div>' : '') + '</span></div>'; }).join('') + '</details>';
+        html += '</div>';
+      });
+
+      // BM
+      html += '<div class="card" style="margin-top:12px"><div class="row between"><h2 class="h2">BM</h2>' + (P.bm.lv ? tl(P.bm.lv, 'เกรด ' + esc(P.bm.grade) + ' · ' + P.bm.pct, 'wide') : '') + '</div>';
+      if (!e) {
+        html += '<p class="small muted" style="margin:6px 0 0">ยังไม่มีผลประเมิน BM เดือน' + esc(monthLabel(monthKey(a.saved_at))) + '</p>' +
+          (u.role === 'ASM' ? '<a class="btn ghost small" style="margin-top:10px" href="#/bmeval/new">ประเมิน BM</a>' : '');
+      } else {
+        html += '<div class="tiny muted" style="margin-top:2px">จากผลประเมิน BM ' + esc(monthLabel(String(e.period))) + (e.bm_name ? ' · ' + esc(e.bm_name) : '') + '</div>' +
+          P.bm.weak.map(function (w) { return '<div class="tl-item"><span class="x" aria-hidden="true">✕</span><span style="flex:1">' + esc(w.name) + '</span><span class="small muted">ผ่าน ' + w.p + '/' + w.n + '</span></div>'; }).join('') +
+          P.bm.strong.map(function (w) { return '<div class="tl-item"><span class="ok" aria-hidden="true">✓</span><span style="flex:1">' + esc(w.name) + '</span><span class="small muted">ผ่าน ' + w.p + '/' + w.n + '</span></div>'; }).join('') +
+          '<a class="small" style="display:block;margin-top:10px" href="#/bmeval/' + esc(e.eval_id) + '">เปิดผลประเมิน BM เต็ม ›</a>';
+      }
+      html += '</div>';
+
+      if (a.note) html += '<div class="card" style="margin-top:12px"><h2 class="h2">โน้ตจาก AM</h2><p class="small" style="margin:8px 0 0;white-space:pre-wrap">' + esc(a.note) + '</p></div>';
+      var rest = photos.filter(function (ph, i) { return !used[i]; });
+      if (rest.length) html += photosView(JSON.stringify(rest));
+      html += sketchView(a.sketch_url);
+
+      // ประวัติการประเมินของสาขานี้
+      if (hist.length > 1) {
+        html += '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">ประวัติการประเมิน</h2><span class="small muted">' + hist.length + ' ครั้ง · Store / Staff</span></div>' +
+          '<div class="list">' + hist.map(function (x) {
+            var s = auditPart(x, 'store'), f = auditPart(x, 'staff'), cur = String(x.audit_id) === String(a.audit_id);
+            return '<a href="#/audit/' + esc(x.audit_id) + '"' + (cur ? ' style="background:var(--blue-soft)"' : '') + '><span style="flex:1;min-width:0;font-weight:600">' + fmtDate(x.saved_at) + (cur ? ' <span class="tiny muted">· กำลังดู</span>' : '') + '</span>' +
+              tl(s.lv, s.pct == null ? '–' : s.pct) + tl(f.lv, f.pct == null ? '–' : f.pct) + '</a>';
+          }).join('') + '</div>';
+      }
+      $('#body').innerHTML = html;
+    }
   }
 
   /* ---------------- audit form (ASM) ---------------- */
@@ -533,103 +718,124 @@
       list.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === sel ? ' selected' : '') + '>' + esc(m.name) + ' · ' + esc(m.position) + '</option>'; }).join('') + '</select>';
   }
 
-  /* ---------------- AM · ผลประเมินหน้าร้าน ---------------- */
+  /* ---------------- AM · รายงาน Store · Staff · BM ---------------- */
   function viewResults() {
-    var st = { month: monthKey(new Date()), audits: null, logs: null };
-    app.innerHTML = '<div class="wrap">' + header('ASM · 17 สาขา', 'ผลประเมินหน้าร้าน', true) + '<div id="body">' + loading() + '</div></div>';
+    var st = { month: monthKey(new Date()), tab: 'all', open: '', audits: null, evals: null, logs: null };
+    app.innerHTML = '<div class="wrap">' + header('ASM · 17 สาขา', 'รายงาน Store · Staff · BM', true) + '<div id="body">' + loading() + '</div></div>';
     wireHeader();
-    Promise.all([api({ action: 'audits', limit: 2000 }), api({ action: 'logs', limit: 3000 }).catch(function () { return { logs: [] }; })])
-      .then(function (r) { st.audits = r[0].audits || []; st.logs = r[1].logs || []; draw(); })
+    Promise.all([loadZone(), api({ action: 'logs', limit: 3000 }).catch(function () { return { logs: [] }; })])
+      .then(function (r) { st.audits = r[0].audits; st.evals = r[0].evals; st.logs = r[1].logs || []; draw(); })
       .catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
 
     function draw() {
       var months = {}; months[monthKey(new Date())] = 1;
       st.audits.forEach(function (a) { months[monthKey(a.saved_at)] = 1; });
+      st.evals.forEach(function (e) { if (/^\d{4}-\d{2}$/.test(String(e.period))) months[e.period] = 1; });
       var mlist = Object.keys(months).filter(Boolean).sort().reverse();
-      var inM = function (d) { return st.month === 'all' || monthKey(d) === st.month; };
-      var audits = st.audits.filter(function (a) { return inM(a.saved_at); });
-      var logs = st.logs.filter(function (l) { return inM(l.saved_at); });
-      var latest = {}, countBy = {};
-      audits.forEach(function (a) { if (!latest[a.branch_code]) latest[a.branch_code] = a; countBy[a.branch_code] = (countBy[a.branch_code] || 0) + 1; });
-      var done = BRANCHES.filter(function (b) { return latest[b.code]; });
-      var L = done.map(function (b) { return latest[b.code]; });
-      var avgT = avgOf(L.map(function (a) { return a.total_pct; }));
-      var passN = L.filter(function (a) { return Number(a.total_pct) >= PASS_LINE; }).length;
-      var secAvg = { store_pct: avgOf(L.map(function (a) { return a.store_pct; })), merch_pct: avgOf(L.map(function (a) { return a.merch_pct; })), staff_pct: avgOf(L.map(function (a) { return a.staff_pct; })) };
-
-      // ข้อที่ไม่ผ่านบ่อย (นับจากทุกครั้งที่ประเมินในช่วงนี้)
-      var failCount = {}, seen = {};
-      audits.forEach(function (a) {
-        var ans = {}; try { ans = JSON.parse(a.answers_json || '{}'); } catch (e) {}
-        Object.keys(ans).forEach(function (k) {
-          seen[k] = (seen[k] || 0) + 1;
-          if (ans[k] && ans[k].v === 'fail') { failCount[k] = failCount[k] || { n: 0, br: {} }; failCount[k].n++; failCount[k].br[a.branch_code] = 1; }
-        });
-      });
-      var secName = {}; SECTIONS.forEach(function (s) { secName[s.id] = s; });
-      var tops = Object.keys(failCount).map(function (k) {
-        var p = k.split('-'), s = secName[p[0]];
-        return { k: k, sec: s ? s.name : p[0], text: s ? (s.items[Number(p[1])] || RETIRED[k] || k) : k, n: failCount[k].n, of: seen[k], br: Object.keys(failCount[k].br) };
-      }).sort(function (a, b) { return b.n - a.n; }).slice(0, 8);
-
-      // กิจกรรม BM ต่อสาขา
-      var act = {};
-      BRANCHES.forEach(function (b) { act[b.code] = { score: [], spotBills: 0, spotOk: 0, spotN: 0, demo: 0 }; });
-      logs.forEach(function (l) {
-        var a = act[l.branch_code]; if (!a) return;
-        if (l.type === 'score' && l.bm_name !== 'ASM') a.score.push(l);
-        if (l.type === 'spot') { a.spotBills++; a.spotOk += Number(l.score) || 0; a.spotN += Number(l.max_score) || 0; }
-        if (l.type === 'demo' && Number(l.pct) === 100) a.demo++;
-      });
-
-      var rows = BRANCHES.slice().sort(function (x, y) {
-        var a = latest[x.code], b = latest[y.code];
-        if (!a && !b) return 0; if (!a) return 1; if (!b) return -1;
-        return Number(a.total_pct) - Number(b.total_pct);
-      });
+      var rows = zoneStatus(st.audits, st.evals, st.month);
+      var auditedN = rows.filter(function (r) { return r.a; }).length, evalN = rows.filter(function (r) { return r.e; }).length;
 
       var html =
         '<div class="field"><label for="m">ช่วงเวลา</label><select id="m" class="input">' +
         mlist.map(function (k) { return '<option value="' + k + '"' + (k === st.month ? ' selected' : '') + '>' + esc(monthLabel(k)) + '</option>'; }).join('') +
         '<option value="all"' + (st.month === 'all' ? ' selected' : '') + '>ทั้งหมด</option></select></div>' +
-        '<div class="grid3" style="margin-top:12px">' +
-        '<div class="card dark stat"><div class="label">ประเมินแล้ว</div><div class="value">' + done.length + '/17</div></div>' +
-        '<div class="card stat"><div class="label">คะแนนเฉลี่ย</div><div class="value ' + pctColor(avgT) + '">' + pctTxt(avgT) + '</div></div>' +
-        '<div class="card stat"><div class="label">ผ่าน ' + PASS_LINE + '%</div><div class="value">' + passN + '<span class="small muted"> สาขา</span></div></div></div>' +
-        '<div class="grid-ipad-2" style="margin-top:12px">' +
-        '<div class="card"><h2 class="h2">เฉลี่ยรายหมวด</h2>' + (L.length ? sectionBars(secAvg) : '<p class="small muted">ยังไม่มีข้อมูลในช่วงนี้</p>') +
-        '<p class="tiny muted" style="margin:8px 0 0">ใช้ผลล่าสุดของแต่ละสาขาในช่วงที่เลือก</p></div>' +
-        '<div class="card"><h2 class="h2">ข้อที่ไม่ผ่านบ่อยที่สุด</h2>' +
-        (tops.length ? '<div style="margin-top:6px">' + tops.map(function (t) {
-          return '<div style="padding:8px 0;border-top:1px solid #ECEEF1"><div class="row between" style="align-items:flex-start"><span class="small" style="flex:1"><span class="chip" style="margin-right:6px">' + esc(t.sec) + '</span>' + esc(t.text) + '</span>' +
-            '<b class="small bad" style="flex:none">' + t.n + '/' + t.of + '</b></div><div class="tiny muted" style="margin-top:2px">สาขา ' + t.br.join(', ') + '</div></div>';
-        }).join('') + '</div>' : '<p class="small good" style="margin:8px 0 0">' + (audits.length ? 'ผ่านทุกข้อ' : 'ยังไม่มีข้อมูล') + '</p>') + '</div></div>' +
+        '<div class="seg tl-tabs" style="margin-top:12px">' + [['all', 'ภาพรวม']].concat(PARTS).map(function (t) {
+          return '<button class="choice' + (st.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '" aria-pressed="' + (st.tab === t[0]) + '">' + t[1] + '</button>';
+        }).join('') + '</div>' +
+        '<p class="tiny muted" style="margin:8px 4px 0">ประเมินหน้าร้านแล้ว ' + auditedN + '/17 สาขา · ประเมิน BM แล้ว ' + evalN + '/17 สาขา</p>';
 
-        '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">รายสาขา</h2><span class="small muted">ต่ำสุดขึ้นก่อน</span></div>' +
-        '<div class="card" style="padding:0;overflow-x:auto"><table class="tbl"><thead><tr><th>สาขา</th><th>Store</th><th>Merch</th><th>Staff</th><th>รวม</th><th>ครั้ง</th></tr></thead><tbody>' +
-        rows.map(function (b) {
-          var a = latest[b.code];
-          if (!a) return '<tr><td><a href="#/branch/' + b.code + '"><b>' + b.code + '</b> <span class="muted">' + esc(b.name.replace(/^Studio ?7-?/, '')) + '</span></a></td><td colspan="5" class="bad small">ยังไม่ประเมิน</td></tr>';
-          var c = function (v) { return '<td class="num ' + pctColor(v) + '">' + (v === '' || v == null ? '–' : v) + '</td>'; };
-          return '<tr><td><a href="#/branch/' + b.code + '"><b>' + b.code + '</b> <span class="muted">' + esc(b.name.replace(/^Studio ?7-?/, '')) + '</span></a></td>' +
-            c(a.store_pct) + c(a.merch_pct) + c(a.staff_pct) + '<td class="num"><b class="' + pctColor(a.total_pct) + '">' + a.total_pct + '%</b></td><td class="num muted">' + countBy[b.code] + '</td></tr>';
-        }).join('') + '</tbody></table></div>' +
-
-        '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">กิจกรรมโค้ชของ BM</h2><span class="small muted">' + esc(monthLabel(st.month)) + '</span></div>' +
-        '<div class="card" style="padding:0;overflow-x:auto"><table class="tbl"><thead><tr><th>สาขา</th><th>ประเมินพนักงาน</th><th>เฉลี่ย</th><th>Role-play</th><th>Demo ผ่าน</th></tr></thead><tbody>' +
-        BRANCHES.map(function (b) {
-          var a = act[b.code], sAvg = avgOf(a.score.map(function (l) { return l.pct; }));
-          var people = {}; a.score.forEach(function (l) { people[l.staff_id] = 1; });
-          var none = !a.score.length && !a.demo;
-          var rp = a.score.filter(function (l) { return /^Role-play/.test(l.topic || ''); }).length;
-          return '<tr><td><a href="#/branch/' + b.code + '"><b>' + b.code + '</b> <span class="muted">' + esc(b.name.replace(/^Studio ?7-?/, '')) + '</span></a></td>' +
-            (none ? '<td colspan="4" class="small bad">ยังไม่มีบันทึก</td>' :
-              '<td class="num">' + Object.keys(people).length + ' คน</td><td class="num ' + pctColor(sAvg) + '">' + pctTxt(sAvg) + '</td>' +
-              '<td class="num">' + rp + ' ครั้ง</td><td class="num">' + a.demo + '</td>') + '</tr>';
-        }).join('') + '</tbody></table></div>' +
-        '<p class="tiny muted" style="margin:8px 4px 0">Demo ผ่าน = จำนวนครั้งที่ PIA Demo ผ่านครบ 4 ขั้น · Role-play = ครั้งที่ BM ให้คะแนนหลัง Role-play</p>';
+      if (st.tab === 'all') {
+        html += '<div class="grid3" style="margin-top:10px">' + PARTS.map(function (p) {
+          var c = tlCount(rows, p[0]);
+          return '<button class="card tl-card" data-tab="' + p[0] + '"><b>' + p[1] + '</b><span class="tiny muted">' + p[2] + '</span>' +
+            '<span class="row" style="gap:4px;margin-top:6px">' + tl('g', c.g, 'sm') + tl('y', c.y, 'sm') + tl('r', c.r, 'sm') + '</span></button>';
+        }).join('') + '</div>' + tlLegend() +
+          '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">รายสาขา</h2><span class="small muted">แตะเพื่อดูว่าต้องปรับเรื่องไหน</span></div>' +
+          '<div class="list tl-list">' + tlHead() + rows.map(rowHtml).join('') + '</div>' +
+          '<div style="margin-top:14px">' + topFailsCard(topFails(rows), 'ข้อที่ไม่ผ่านบ่อยที่สุด') + '</div>';
+      } else {
+        var p = st.tab, pn = PARTS.filter(function (x) { return x[0] === p; })[0];
+        var groups = { r: [], y: [], g: [], n: [] };
+        rows.forEach(function (r) { groups[r[p].lv || 'n'].push(r); });
+        ['r', 'y', 'g'].forEach(function (k) { groups[k].sort(function (a, b) { return a[p].pct - b[p].pct; }); });
+        html += '<div class="tl-piles" style="margin-top:10px">' + ['r', 'y', 'g'].map(function (k) {
+          return '<div class="tl-pile ' + k + '"><b>' + TL_NAME[k] + ' · ' + groups[k].length + ' สาขา</b>' +
+            (groups[k].length ? groups[k].map(function (r) {
+              return '<a href="' + (r.a || r.e ? '#' : '#/branch/' + r.b.code) + '" data-open="' + r.b.code + '"><span>' + r.b.code + ' ' + shortName(r.b) + '</span><b>' + (p === 'bm' ? esc(r.bm.grade) + ' · ' : '') + r[p].pct + (p === 'bm' ? '' : '%') + '</b></a>';
+            }).join('') : '<span class="tiny" style="opacity:.7">–</span>') + '</div>';
+        }).join('') + '</div>' +
+          (groups.n.length ? '<p class="tiny muted" style="margin:8px 4px 0">ยังไม่ประเมิน ' + pn[1] + ': ' + groups.n.map(function (r) { return r.b.code; }).join(', ') + '</p>' : '') +
+          tlLegend() +
+          '<div style="margin-top:14px">' + topFailsCard(topFails(rows, p), p === 'bm' ? 'หมวดที่ BM ยังไม่ผ่านบ่อยที่สุด' : 'ข้อ ' + pn[1] + ' ที่ไม่ผ่านบ่อยที่สุด') + '</div>';
+        if (p !== 'bm') html += '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">รายสาขา</h2><span class="small muted">แตะเพื่อดูข้อที่ต้องปรับ</span></div>' +
+          '<div class="list tl-list">' + tlHead() + rows.filter(function (r) { return r[p].lv; }).map(rowHtml).join('') + '</div>';
+        if (p === 'bm') html += bmActivityTable() +
+          '<div class="grid2" style="margin-top:12px"><a class="btn ghost" href="#/bmeval">ผลประเมิน BM ทั้งหมด</a><a class="btn dark" href="#/bmeval/new">ประเมิน BM</a></div>';
+      }
       $('#body').innerHTML = html;
-      $('#m').onchange = function (e) { st.month = e.target.value; draw(); };
+      $('#m').onchange = function (e) { st.month = e.target.value; st.open = ''; draw(); };
+      app.querySelectorAll('[data-tab]').forEach(function (el) { el.onclick = function () { st.tab = el.getAttribute('data-tab'); st.open = ''; draw(); }; });
+      app.querySelectorAll('[data-open]').forEach(function (el) {
+        el.onclick = function (ev) {
+          var c = el.getAttribute('data-open'), r = rows.filter(function (x) { return x.b.code === c; })[0];
+          if (!r || !r.done) return;
+          ev.preventDefault();
+          if (st.tab !== 'all' && el.closest('.tl-pile')) { st.tab = 'all'; st.open = c; draw(); var t = app.querySelector('[data-open="' + c + '"]'); if (t) t.scrollIntoView({ block: 'center' }); return; }
+          var y = window.scrollY; st.open = st.open === c ? '' : c; draw(); window.scrollTo(0, y);
+        };
+      });
+
+      function rowHtml(r) {
+        var on = st.open === r.b.code;
+        return '<a href="' + (r.done ? '#' : '#/branch/' + r.b.code) + '" data-open="' + r.b.code + '" class="' + (on ? 'on' : '') + '">' +
+          '<span style="flex:1;min-width:0"><span class="ellipsis" style="display:block;font-weight:600"><span class="tl-code">' + r.b.code + '</span> ' + shortName(r.b) + (r.done ? ' <span class="tiny muted">' + (on ? '▲' : '▼') + '</span>' : '') + '</span>' +
+          '<span class="small" style="display:block">' + needText(r) + '</span></span>' +
+          partCell(r, 'store') + partCell(r, 'staff') + partCell(r, 'bm') + '</a>' + (on ? '<div class="tl-detail">' + detailHtml(r) + '</div>' : '');
+      }
+      function detailHtml(r) {
+        var h = '';
+        ['store', 'staff'].forEach(function (p) {
+          var x = r[p]; if (!x.lv || !x.fails.length) return;
+          h += '<div class="tl-sec ' + x.lv + '"><div class="small" style="font-weight:700">' + (p === 'store' ? 'Store' : 'Staff') + ' · ' + TL_NAME[x.lv] + ' ' + x.pct + '%' +
+            (p === 'staff' && x.a && x.a.staff_name ? ' <span class="muted" style="font-weight:400">· ประเมิน: ' + esc(firstName(x.a.staff_name)) + ' (' + esc(x.a.staff_position) + ')</span>' : '') + '</div>' +
+            x.fails.slice(0, 5).map(function (f) { return '<div class="small tl-li"><span>' + esc(f.t) + (f.note ? ' <span class="muted">(' + esc(f.note) + ')</span>' : '') + '</span>' + (f.must ? '<span class="chip orange">ข้อหลัก</span>' : '') + '</div>'; }).join('') +
+            (x.fails.length > 5 ? '<div class="tiny muted">+ อีก ' + (x.fails.length - 5) + ' ข้อ</div>' : '') + '</div>';
+        });
+        if (r.bm.lv && r.bm.weak.length) {
+          h += '<div class="tl-sec ' + r.bm.lv + '"><div class="small" style="font-weight:700">BM · ' + TL_NAME[r.bm.lv] + ' เกรด ' + esc(r.bm.grade) + ' (' + r.bm.pct + ')' +
+            (r.e && r.e.bm_name ? ' <span class="muted" style="font-weight:400">· ' + esc(firstName(r.e.bm_name)) + '</span>' : '') + '</div>' +
+            r.bm.weak.map(function (w) { return '<div class="small tl-li"><span>' + esc(w.name) + '</span><span class="muted">ผ่าน ' + w.p + '/' + w.n + '</span></div>'; }).join('') + '</div>';
+        }
+        if (!h) h = '<p class="small good" style="margin:0">ไม่มีข้อที่ไม่ผ่านในส่วนที่ประเมิน</p>';
+        var miss = PARTS.filter(function (p) { return !r[p[0]].lv; }).map(function (p) { return p[1]; });
+        if (miss.length) h += '<p class="tiny muted" style="margin:8px 0 0">ยังไม่ประเมิน ' + miss.join(', ') + ' ในช่วงนี้</p>';
+        h += '<div class="grid2" style="margin-top:10px">' +
+          (r.a ? '<a class="btn ghost small" style="width:100%" href="#/audit/' + esc(r.a.audit_id) + '">ดูผลประเมินเต็ม</a>' : '<a class="btn ghost small" style="width:100%" href="#/branch/' + r.b.code + '">หน้าสาขา</a>') +
+          (r.e ? '<a class="btn ghost small" style="width:100%" href="#/bmeval/' + esc(r.e.eval_id) + '">ผลประเมิน BM</a>' : '<a class="btn ghost small" style="width:100%" href="#/bmeval/new">ประเมิน BM</a>') + '</div>';
+        return h;
+      }
+      // กิจกรรมโค้ชของ BM ต่อสาขา (ย้ายมาจากหน้าผลประเมินเดิม)
+      function bmActivityTable() {
+        var inM = function (d) { return st.month === 'all' || monthKey(d) === st.month; };
+        var act = {};
+        BRANCHES.forEach(function (b) { act[b.code] = { score: [], demo: 0 }; });
+        st.logs.filter(function (l) { return inM(l.saved_at); }).forEach(function (l) {
+          var a = act[l.branch_code]; if (!a) return;
+          if (l.type === 'score' && l.bm_name !== 'ASM') a.score.push(l);
+          if (l.type === 'demo' && Number(l.pct) === 100) a.demo++;
+        });
+        return '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">กิจกรรมโค้ชของ BM</h2><span class="small muted">' + esc(monthLabel(st.month)) + '</span></div>' +
+          '<div class="card" style="padding:0;overflow-x:auto"><table class="tbl"><thead><tr><th>สาขา</th><th>ประเมินพนักงาน</th><th>เฉลี่ย</th><th>Role-play</th><th>Demo ผ่าน</th></tr></thead><tbody>' +
+          BRANCHES.map(function (b) {
+            var a = act[b.code], sAvg = avgOf(a.score.map(function (l) { return l.pct; }));
+            var people = {}; a.score.forEach(function (l) { people[l.staff_id] = 1; });
+            var rp = a.score.filter(function (l) { return /^Role-play/.test(l.topic || ''); }).length;
+            return '<tr><td><a href="#/branch/' + b.code + '"><b>' + b.code + '</b> <span class="muted">' + shortName(b) + '</span></a></td>' +
+              (!a.score.length && !a.demo ? '<td colspan="4" class="small bad">ยังไม่มีบันทึก</td>' :
+                '<td class="num">' + Object.keys(people).length + ' คน</td><td class="num ' + pctColor(sAvg) + '">' + pctTxt(sAvg) + '</td>' +
+                '<td class="num">' + rp + ' ครั้ง</td><td class="num">' + a.demo + '</td>') + '</tr>';
+          }).join('') + '</tbody></table></div>';
+      }
     }
   }
 
@@ -1607,7 +1813,7 @@
   function viewHistoryOverview() {
     var st = { month: store('mp_hist_month') || monthKey(new Date()), logs: null, teams: {}, err: '' };
     if (st.month !== 'all' && !/^\d{4}-\d{2}$/.test(st.month)) st.month = monthKey(new Date());
-    app.innerHTML = '<div class="wrap">' + header('ASM · 17 สาขา', 'รายงานการฝึกของ BM', true) + '<div id="body">' + loading('กำลังรวบรวมข้อมูลทุกสาขา…') + '</div></div>';
+    app.innerHTML = '<div class="wrap">' + header('ASM · 17 สาขา', 'รายงานการฝึกของ BM', true) + '<a class="btn ghost" href="#/am/roleplay" style="margin-bottom:12px">Role-play หน้าร้าน</a><div id="body">' + loading('กำลังรวบรวมข้อมูลทุกสาขา…') + '</div></div>';
     wireHeader();
     Promise.all([api({ action: 'logs', limit: 5000 })].concat(BRANCHES.map(function (b) {
       return loadTeam(b.code).then(function (t) { st.teams[b.code] = t; }).catch(function () { st.teams[b.code] = []; });
