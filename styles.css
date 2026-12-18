@@ -238,3 +238,46 @@ details > summary::before { content: '▸ '; } details[open] > summary::before {
 .list.ov > a { align-items: flex-start; }
 .list.ov .code { margin-top: 2px; }
 .list.ov .score { margin-top: 2px; }
+
+/* สถานะ เขียว / เหลือง / แดง (Store · Staff · BM) */
+.tl { display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 46px; height: 28px; padding: 0 8px; border-radius: 999px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tl.sm { min-width: 30px; height: 24px; font-size: 12px; padding: 0 6px; }
+.tl.wide { font-size: 12px; height: 26px; padding: 0 10px; }
+.tl.g, .tlbar .g, .tl-box.g, .tl-pile.g { background: #E2F2E8; color: #17663A; }
+.tl.y, .tlbar .y, .tl-box.y, .tl-pile.y { background: #FCEFCF; color: #8A5300; }
+.tl.r, .tlbar .r, .tl-box.r, .tl-pile.r { background: var(--orange-soft); color: var(--orange-text); }
+.tl.n, .tlbar .n, .tl-box.n { background: var(--bg); color: var(--muted); }
+.tl-t { font-weight: 600; } .tl-t.r { color: var(--orange-strong); } .tl-t.y { color: #8A5300; } .tl-t.g { color: #17663A; }
+.tl-grid { display: grid; grid-template-columns: 56px 1fr; gap: 8px 10px; align-items: center; margin-top: 12px; }
+.tlbar { display: flex; height: 26px; border-radius: 8px; overflow: hidden; font-size: 12px; font-weight: 700; }
+.tlbar > i { display: flex; align-items: center; justify-content: center; font-style: normal; min-width: 22px; }
+.list.tl-list > .tl-head { min-height: 0; padding: 8px 14px; font-size: 11px; font-weight: 600; color: var(--muted); }
+.tl-head > span:not(:first-child) { width: 46px; text-align: center; flex: none; }
+.list.tl-list > a { gap: 6px; }
+.list.tl-list > a .code { margin-right: 4px; }
+.list.tl-list > a.on { background: var(--blue-soft); }
+.list.tl-list > .tl-detail { display: block; background: #FAFBFC; padding: 4px 14px 14px; min-height: 0; border-top: 0; }
+.tl-sec { border-left: 4px solid var(--line-2); padding: 2px 0 2px 10px; margin-top: 10px; }
+.tl-sec.r { border-left-color: var(--orange); } .tl-sec.y { border-left-color: #E0A100; } .tl-sec.g { border-left-color: #2E9E5B; }
+.tl-li { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; padding: 4px 0; }
+.tl-li .chip { flex: none; }
+.tl-card { display: flex; flex-direction: column; align-items: flex-start; text-align: left; border: 0; font: inherit; color: inherit; cursor: pointer; padding: 12px; }
+.tl-tabs .choice { min-width: 0; flex: 1; }
+.tl-piles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tl-pile { border-radius: var(--radius); padding: 10px; font-size: 13px; }
+.tl-pile > b { display: block; margin-bottom: 6px; }
+.tl-pile > a { display: flex; justify-content: space-between; gap: 6px; color: inherit; padding: 4px 0; border-top: 1px solid rgba(0,0,0,.06); }
+.tl-pile > a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-pile > a b { flex: none; }
+.tl-box { border-radius: var(--radius); padding: 10px 6px; text-align: center; display: flex; flex-direction: column; gap: 2px; }
+.tl-box b { font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.tl-todo { border: 2px solid var(--orange); }
+.tl-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-top: 1px solid #ECEEF1; font-size: 14px; }
+.tl-item .x { color: var(--orange-strong); font-weight: 700; flex: none; width: 14px; }
+.tl-item .ok { color: var(--blue-text); font-weight: 700; flex: none; width: 14px; }
+.tl-pass { margin-top: 4px; }
+.tl-pass summary { cursor: pointer; color: var(--blue-text); padding: 8px 0; border-top: 1px solid #ECEEF1; list-style: none; }
+.tl-pass summary::before { content: '▸ '; } .tl-pass[open] summary::before { content: '▾ '; }
+.tl-code { color: var(--muted); font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (max-width: 520px) { .tl-piles { grid-template-columns: 1fr; } }
+@media (max-width: 400px) { .tl { min-width: 40px; padding: 0 6px; } .tl-head > span:not(:first-child) { width: 40px; } }
