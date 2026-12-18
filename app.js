@@ -43,7 +43,7 @@
       'เสนอคู่ Cover+ (ไม่ได้ซื้อ iPhone ให้เลือกผ่าน)',
       'เสนอ ACC (อุปกรณ์เสริม)',
       'เสนอ Ufund / Trade-in',
-      'แจ้งโปรโมชันสินค้าและสิทธิประโยชน์ (รวมส่วนลดนักศึกษา)',
+      null, // ข้อ 11 เดิม (แจ้งโปรโมชัน) เอาออกแล้ว · คงช่องไว้เพื่อให้ผลประเมินเก่าตรงข้อ
       'เสนอส่วนลดเปิดเบอร์ SIM true',
       'ตอบข้อโต้แย้งและปิดการขาย',
       'ชวนสมัคร 7Club+ (เป็นสมาชิกแล้วให้เลือกผ่าน)',
@@ -51,6 +51,9 @@
       'Engagement · ขอบคุณและส่งลูกค้าออกจากร้าน เชิญกลับมาใช้บริการ'
     ] }
   ];
+  // ข้อที่เอาออกจากแบบประเมินแล้ว · ใช้แสดงในผลประเมินเก่าเท่านั้น
+  var RETIRED = { 'staff-10': 'แจ้งโปรโมชันสินค้าและสิทธิประโยชน์ (รวมส่วนลดนักศึกษา)' };
+  function liveCount(s) { return s.items.filter(function (t) { return t != null; }).length; }
   var POSITIONS = ['PIA', 'Demo Presenter', 'Trainer'];
   var PASS_LINE = 80;
 
@@ -334,9 +337,12 @@
           (s.id === 'staff' && a.staff_name ? '<span class="small muted">' + esc(a.staff_name) + ' · ' + esc(a.staff_position) + '</span>' : '') + '</div>';
         var sp = a[{ store: 'store_pct', merch: 'merch_pct', staff: 'staff_pct' }[s.id]];
         if (sp === '' || sp == null) { html += '<div class="card small muted">ไม่ได้ประเมินหมวดนี้ในครั้งนี้</div>'; return; }
+        var no = 0;
         s.items.forEach(function (t, i) {
           var r = ans[s.id + '-' + i] || {};
-          html += '<div class="item ' + (r.v || '') + '"><div class="q"><span class="n">' + (i + 1) + '</span><span style="flex:1">' + esc(t) + '</span>' +
+          if (t == null) { if (!r.v) return; t = RETIRED[s.id + '-' + i] || ''; }
+          no++;
+          html += '<div class="item ' + (r.v || '') + '"><div class="q"><span class="n">' + no + '</span><span style="flex:1">' + esc(t) + '</span>' +
             '<b class="small ' + (r.v === 'pass' ? 'good' : r.v === 'fail' ? 'bad' : 'muted') + '">' + (r.v === 'pass' ? 'ผ่าน' : r.v === 'fail' ? 'ไม่ผ่าน' : '–') + '</b></div>' +
             (r.note ? '<div class="small muted" style="margin-top:6px">หมายเหตุ: ' + esc(r.note) + '</div>' : '') + '</div>';
         });
@@ -358,8 +364,8 @@
     function stats() {
       var per = SECTIONS.map(function (s, si) {
         var p = 0, f = 0;
-        s.items.forEach(function (t, i) { var v = st.marks[si + '-' + i]; if (v === 'pass') p++; else if (v === 'fail') f++; });
-        return { p: p, f: f, done: p + f, n: s.items.length, pct: p + f ? Math.round(p / (p + f) * 100) : null };
+        s.items.forEach(function (t, i) { if (t == null) return; var v = st.marks[si + '-' + i]; if (v === 'pass') p++; else if (v === 'fail') f++; });
+        return { p: p, f: f, done: p + f, n: liveCount(s), pct: p + f ? Math.round(p / (p + f) * 100) : null };
       });
       var P = per.reduce(function (a, s) { return a + s.p; }, 0), F = per.reduce(function (a, s) { return a + s.f; }, 0);
       return { per: per, P: P, F: F, total: P + F ? Math.round(P / (P + F) * 100) : null, all: per.every(function (s) { return s.done === s.n; }) };
@@ -400,12 +406,15 @@
       }
 
       html += '<p class="small muted" style="margin:12px 4px 8px">' + esc(sec.hint) + '</p>';
+      var no = 0;
       sec.items.forEach(function (t, i) {
+        if (t == null) return;
+        no++;
         var k = st.sec + '-' + i, v = st.marks[k];
-        html += '<div class="item ' + (v || '') + '"><div class="q"><span class="n">' + (i + 1) + '</span><span>' + esc(t) + '</span></div>' +
+        html += '<div class="item ' + (v || '') + '"><div class="q"><span class="n">' + no + '</span><span>' + esc(t) + '</span></div>' +
           '<div class="pf"><button data-mark="' + k + '" data-v="pass" class="' + (v === 'pass' ? 'on-pass' : '') + '" aria-pressed="' + (v === 'pass') + '">ผ่าน</button>' +
           '<button data-mark="' + k + '" data-v="fail" class="' + (v === 'fail' ? 'on-fail' : '') + '" aria-pressed="' + (v === 'fail') + '">ไม่ผ่าน</button></div>' +
-          (v === 'fail' ? '<input class="input note" data-note="' + k + '" placeholder="พบอะไร (ไม่บังคับ)" aria-label="หมายเหตุข้อ ' + (i + 1) + '" value="' + esc(st.notes[k] || '') + '">' + itemPhotoBtn(ph, sec.name + ': ' + t) : '') + '</div>';
+          (v === 'fail' ? '<input class="input note" data-note="' + k + '" placeholder="พบอะไร (ไม่บังคับ)" aria-label="หมายเหตุข้อ ' + no + '" value="' + esc(st.notes[k] || '') + '">' + itemPhotoBtn(ph, sec.name + ': ' + t) : '') + '</div>';
       });
       html += '<button class="btn ghost" id="allpass" style="margin-top:10px;border-style:dashed;font-size:14px">ติ๊ก "ผ่าน" ข้อที่เหลือในหมวดนี้ทั้งหมด</button>';
 
@@ -450,7 +459,7 @@
       $('#note').oninput = function (e) { st.note = e.target.value; saveDraft(); };
       wireSketch(sk, function () { var y = window.scrollY; draw(); window.scrollTo(0, y); });
       wirePhotos(ph, function () { var y = window.scrollY; draw(); window.scrollTo(0, y); });
-      $('#allpass').onclick = function () { sec.items.forEach(function (t, i) { var k = st.sec + '-' + i; if (!st.marks[k]) st.marks[k] = 'pass'; }); saveDraft(); var y = window.scrollY; draw(); window.scrollTo(0, y); };
+      $('#allpass').onclick = function () { sec.items.forEach(function (t, i) { if (t == null) return; var k = st.sec + '-' + i; if (!st.marks[k]) st.marks[k] = 'pass'; }); saveDraft(); var y = window.scrollY; draw(); window.scrollTo(0, y); };
       var nx = $('#next'); if (nx) nx.onclick = function () { st.sec++; draw(); window.scrollTo(0, 0); };
       $('#save').onclick = function () {
         if (!ready || st.saving) return;
@@ -470,6 +479,7 @@
       var answers = {}, failed = [];
       SECTIONS.forEach(function (s, si) {
         s.items.forEach(function (t, i) {
+          if (t == null) return;
           var k = si + '-' + i, v = st.marks[k];
           if (v) answers[s.id + '-' + i] = { v: v, note: st.notes[k] || '' };
           if (v === 'fail') failed.push(s.name + ': ' + t + (st.notes[k] ? ' (' + st.notes[k] + ')' : ''));
@@ -559,7 +569,7 @@
       var secName = {}; SECTIONS.forEach(function (s) { secName[s.id] = s; });
       var tops = Object.keys(failCount).map(function (k) {
         var p = k.split('-'), s = secName[p[0]];
-        return { k: k, sec: s ? s.name : p[0], text: s ? s.items[Number(p[1])] : k, n: failCount[k].n, of: seen[k], br: Object.keys(failCount[k].br) };
+        return { k: k, sec: s ? s.name : p[0], text: s ? (s.items[Number(p[1])] || RETIRED[k] || k) : k, n: failCount[k].n, of: seen[k], br: Object.keys(failCount[k].br) };
       }).sort(function (a, b) { return b.n - a.n; }).slice(0, 8);
 
       // กิจกรรม BM ต่อสาขา
