@@ -1340,6 +1340,8 @@
   function gradeOf(t) { return t == null ? '–' : t >= 90 ? 'A' : t >= 80 ? 'B' : t >= 70 ? 'C' : 'D'; }
   function gradeCls(g) { return g === 'A' || g === 'B' ? 'good' : g === '–' ? 'muted' : 'bad'; }
   function round1(x) { return Math.round(x * 10) / 10; }
+  // คะแนนเต็มส่วน A ของผลประเมินแต่ละครั้ง (เก็บไว้ใน sections_json · ผลเก่าก่อนปรับน้ำหนัก = 35)
+  function autoMaxOf(e) { try { var a = JSON.parse(e.sections_json || '{}').auto; if (a && a.length) return a.reduce(function (t, r) { return t + Number(r.w || 0); }, 0) || 35; } catch (er) {} return 35; }
 
   function computeAuto(period, team, logs, audits) {
     var inP = function (d) { return monthKey(d) === period; };
@@ -1530,7 +1532,7 @@
         var v = L.map(function (e) { try { var x = JSON.parse(e.sections_json || '{}')[s.id]; return x ? x.pts / x.w * 100 : null; } catch (er) { return null; } });
         return { name: s.name, p: avgOf(v) };
       });
-      var autoAvg = avgOf(L.map(function (e) { return Number(e.auto_score) / 35 * 100; }));
+      var autoAvg = avgOf(L.map(function (e) { return Number(e.auto_score) / autoMaxOf(e) * 100; }));
       var fails = {}; L.forEach(function (e) { String(e.failed_items || '').split(' | ').filter(Boolean).forEach(function (f) { var k = f.replace(/\s*\(.*\)$/, ''); fails[k] = fails[k] || []; fails[k].push(e.branch_code); }); });
       var tops = Object.keys(fails).map(function (k) { return { t: k, br: fails[k] }; }).sort(function (a, b) { return b.br.length - a.br.length; }).slice(0, 6);
       var prevMonths = mlist.filter(function (m) { return m < st.month; }).slice(0, 2).reverse();
@@ -1575,7 +1577,7 @@
         '<div class="row" style="align-items:baseline;gap:12px"><span style="font-size:44px;font-weight:700;color:' + (Number(e.total_score) >= 80 ? '#8FB2FF' : '#FF9B5C') + '">' + e.total_score + '</span><span style="font-size:20px;font-weight:700">เกรด ' + esc(e.grade) + '</span></div>' +
         '<div class="small muted">' + esc(monthLabel(e.period)) + ' · ' + fmtDate(e.saved_at) + ' · โดย ASM</div>' +
         '<div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">' +
-        [{ name: 'A · อัตโนมัติ', pts: Number(e.auto_score), w: 35 }].concat((C.bmEvalSections || []).map(function (s) { var x = sec[s.id] || {}; return { name: s.name, pts: x.pts || 0, w: s.w }; })).map(function (s) {
+        [{ name: 'A · อัตโนมัติ', pts: Number(e.auto_score), w: autoMaxOf(e) }].concat((C.bmEvalSections || []).filter(function (s) { return sec[s.id]; }).map(function (s) { var x = sec[s.id]; return { name: s.name, pts: x.pts || 0, w: x.w || s.w }; })).map(function (s) {
           return '<div class="row"><span class="small ellipsis" style="width:42%">' + esc(s.name) + '</span>' + bar(Math.round(s.pts / s.w * 100), true) + '<span class="small" style="width:60px;text-align:right;font-weight:700">' + s.pts + '/' + s.w + '</span></div>';
         }).join('') + '</div></div>';
       if (e.agreements) html += '<div class="card" style="margin-top:12px;border:2px solid var(--blue)"><h2 class="h2">ข้อตกลงครั้งนี้</h2><p style="margin:8px 0 0;white-space:pre-wrap">' + esc(e.agreements) + '</p></div>';
@@ -1585,8 +1587,11 @@
         return '<div><span style="flex:1"><b class="small">' + esc(d.name) + '</b><span class="small muted" style="display:block">' + esc(r.v) + '</span></span><span class="score">' + r.pts + '<span class="small muted">/' + r.w + '</span></span></div>';
       }).join('') + '</div>';
       (C.bmEvalSections || []).forEach(function (s) {
-        html += '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">' + esc(s.name) + '</h2><span class="small muted">' + ((sec[s.id] || {}).pts || 0) + '/' + s.w + '</span></div>';
+        var x = sec[s.id]; if (!x && e.sections_json) return; // หมวดที่เพิ่มทีหลัง ไม่มีในผลประเมินเก่า
+        x = x || {};
+        html += '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">' + esc(s.name) + '</h2><span class="small muted">' + (x.pts || 0) + '/' + (x.w || s.w) + '</span></div>';
         s.items.forEach(function (t, i) {
+          if (x.n && i >= x.n) return; // ข้อที่เพิ่มทีหลัง
           var r = ans[s.id + '-' + i] || {};
           html += '<div class="item ' + (r.v || '') + '"><div class="q"><span class="n">' + (i + 1) + '</span><span style="flex:1">' + esc(t) + '</span><b class="small ' + (r.v === 'pass' ? 'good' : r.v === 'fail' ? 'bad' : 'muted') + '">' + (r.v === 'pass' ? 'ผ่าน' : r.v === 'fail' ? 'ไม่ผ่าน' : '–') + '</b></div>' +
             (r.note ? '<div class="small muted" style="margin-top:6px">หมายเหตุ: ' + esc(r.note) + '</div>' : '') + '</div>';
