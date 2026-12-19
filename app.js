@@ -135,10 +135,12 @@
     var parts = h.split('/');
     if (!u) return viewLogin();
     if (parts[0] === 'audit' && parts[1] === 'new' && u.role === 'ASM') return viewAuditForm();
+    if (parts[0] === 'audit' && parts[1] === 'edit' && parts[2] && u.role === 'ASM') return viewAuditForm(parts[2]);
     if (parts[0] === 'audit' && parts[1]) return viewAuditDetail(parts[1]);
     if (parts[0] === 'branch' && parts[1]) return viewBranch(parts[1]);
     if (parts[0] === 'results' && u.role === 'ASM') return viewResults();
     if (parts[0] === 'bmeval' && parts[1] === 'new' && u.role === 'ASM') return viewBmEvalForm();
+    if (parts[0] === 'bmeval' && parts[1] === 'edit' && parts[2] && u.role === 'ASM') return viewBmEvalForm(parts[2]);
     if (parts[0] === 'bmeval' && parts[1]) return viewBmEvalDetail(parts[1]);
     if (parts[0] === 'bmeval' && u.role === 'ASM') return viewBmEvalList();
     if (parts[0] === 'history') return u.role === 'ASM' ? (parts[1] ? viewHistory(parts[1]) : viewHistoryOverview()) : viewHistory(u.branch);
@@ -520,6 +522,9 @@
       }
       html += '</div>';
 
+      if (canEdit(monthKey(a.saved_at))) html += '<a class="btn ghost" style="margin-top:12px" href="#/audit/edit/' + esc(a.audit_id) + '">แก้ไขผลประเมินนี้</a>';
+      else if (u.role === 'ASM') html += '<p class="tiny muted" style="margin:10px 4px 0">ผลประเมินเดือนที่ผ่านมาแล้วแก้ไขไม่ได้</p>';
+      if (a.edited_at) html += '<p class="tiny muted" style="margin:6px 4px 0">แก้ไขล่าสุด ' + esc(fmtDate(a.edited_at)) + '</p>';
       if (a.note) html += '<div class="card" style="margin-top:12px"><h2 class="h2">โน้ตจาก AM</h2><p class="small" style="margin:8px 0 0;white-space:pre-wrap">' + esc(a.note) + '</p></div>';
       var rest = photos.filter(function (ph, i) { return !used[i]; });
       if (rest.length) html += photosView(JSON.stringify(rest));
@@ -539,12 +544,13 @@
   }
 
   /* ---------------- audit form (ASM) ---------------- */
-  function viewAuditForm() {
+  function viewAuditForm(editId) {
     var u = user();
-    var draft = store('mp_draft') || {};
+    var draft = editId ? {} : (store('mp_draft') || {});
+    var ed = editId ? { id: editId, loaded: false, err: '', a: null, photoN: 0 } : null;
     var sk = { url: '', strokes: [] }, ph = { list: [], busy: 0 };
     var st = { branch: draft.branch || '', sec: 0, marks: draft.marks || {}, notes: draft.notes || {}, position: draft.position || '', staffId: draft.staffId || '', note: draft.note || '', staff: [], startedAt: draft.startedAt || new Date().toISOString(), saving: false };
-    function saveDraft() { store('mp_draft', { branch: st.branch, marks: st.marks, notes: st.notes, position: st.position, staffId: st.staffId, note: st.note, startedAt: st.startedAt }); }
+    function saveDraft() { if (ed) return; store('mp_draft', { branch: st.branch, marks: st.marks, notes: st.notes, position: st.position, staffId: st.staffId, note: st.note, startedAt: st.startedAt }); }
 
     function stats() {
       var per = SECTIONS.map(function (s, si) {
@@ -560,7 +566,7 @@
       st.staff = [];
       if (!st.branch) return;
       st.staffErr = ''; st.staffLoading = true;
-      api({ action: 'staff', branch: st.branch }).then(function (j) { st.staff = j.staff || []; st.staffLoading = false; if (SECTIONS[st.sec].id === 'staff') draw(); })
+      api({ action: 'staff', branch: st.branch }).then(function (j) { st.staff = j.staff || []; st.staffLoading = false; if (ed || SECTIONS[st.sec].id === 'staff') { var y = window.scrollY; draw(); window.scrollTo(0, y); } })
         .catch(function (e) { st.staffLoading = false; st.staffErr = (e && e.message) || 'ไม่ทราบสาเหตุ'; toast('โหลดรายชื่อพนักงานไม่ได้: ' + st.staffErr); if (SECTIONS[st.sec].id === 'staff') draw(); });
     }
 
@@ -570,8 +576,13 @@
       var staffOpts = st.staff.filter(function (m) { return m.position === st.position; });
       var who = staffOpts.filter(function (m) { return m.id === st.staffId; })[0];
       var whoOk = !!who;
-      var html = '<div class="wrap">' + header('ASM · ' + u.name, 'แบบประเมินหน้าร้าน', true) +
-        '<div class="field"><label for="br">สาขา</label><select id="br" class="input"><option value="">— เลือกสาขา —</option>' +
+      if (ed && !ed.loaded) {
+        app.innerHTML = '<div class="wrap">' + header('ASM · ' + u.name, 'แก้ไขผลประเมินหน้าร้าน', true) + (ed.err ? '<div class="alert">' + esc(ed.err) + '</div>' : loading()) + '</div>';
+        wireHeader(); return;
+      }
+      var html = '<div class="wrap">' + header('ASM · ' + u.name, ed ? 'แก้ไขผลประเมินหน้าร้าน' : 'แบบประเมินหน้าร้าน', true) +
+        (ed ? '<div class="alert" style="background:var(--blue-soft);color:var(--blue-text);margin-bottom:10px">กำลังแก้ไขผลประเมินวันที่ ' + esc(fmtDate(ed.a.audit_time || ed.a.saved_at)) + ' · รูปเดิม ' + ed.photoN + ' รูปจะเก็บไว้ เพิ่มรูปใหม่ได้ · ถ้าวาดภาพใหม่จะแทนภาพเดิม</div>' : '') +
+        '<div class="field"><label for="br">สาขา</label><select id="br" class="input"' + (ed ? ' disabled' : '') + '><option value="">— เลือกสาขา —</option>' +
         BRANCHES.map(function (x) { return '<option value="' + x.code + '"' + (x.code === st.branch ? ' selected' : '') + '>ID' + x.code + ' : ' + esc(x.name) + '</option>'; }).join('') + '</select>' +
         (b ? '<div class="row" style="gap:6px"><span class="chip blue">Channel ' + esc(b.channel) + '</span><span class="chip">จังหวัด' + esc(b.prov) + '</span></div>' : '') + '</div>' +
         '<div class="card dark row between" style="margin-top:10px;padding:10px 14px"><span class="small muted">วันที่ประเมิน</span><span id="clock" style="font-weight:600;font-variant-numeric:tabular-nums"></span></div>' +
@@ -655,6 +666,7 @@
 
     function tick() {
       var c = document.getElementById('clock'); if (!c) return;
+      if (ed) { if (ed.a) c.textContent = fmtDate(ed.a.audit_time || ed.a.saved_at); return; }
       var n = nowParts(); c.textContent = n.date + ' · ' + n.time;
     }
     timers.push(setInterval(tick, 1000));
@@ -671,16 +683,33 @@
         });
       });
       var audit = {
-        branch: st.branch, auditTime: new Date().toISOString(), auditorId: u.id, auditorName: u.name,
+        id: ed ? ed.id : undefined,
+        branch: st.branch, auditTime: ed ? (ed.a.audit_time || '') : new Date().toISOString(), auditorId: u.id, auditorName: u.name,
         staffPosition: who ? st.position : '', staffId: who ? who.id : '', staffName: who ? who.name : '',
         storePct: S.per[0].pct == null ? '' : S.per[0].pct, merchPct: S.per[1].pct == null ? '' : S.per[1].pct, staffPct: S.per[2].pct == null ? '' : S.per[2].pct, totalPct: S.total,
         passCount: S.P, failCount: S.F, failedItems: failed, note: st.note, answers: answers, sketch: sk.url, photos: photosPayload(ph)
       };
-      api({ action: 'saveAudit', audit: audit }, true).then(function () {
+      api({ action: ed ? 'updateAudit' : 'saveAudit', audit: audit }, true).then(function () {
+        if (ed) { toast('แก้ไขผลประเมินแล้ว'); go('#/audit/' + ed.id); return; }
         store('mp_draft', null); toast('บันทึกผลประเมินแล้ว'); go('#/branch/' + st.branch);
       }).catch(function (e) { st.saving = false; draw(); toast('บันทึกไม่สำเร็จ: ' + e.message); });
     }
 
+    if (ed) {
+      draw();
+      api({ action: 'audits', limit: 500 }).then(function (j) {
+        var a = (j.audits || []).filter(function (x) { return String(x.audit_id) === String(ed.id); })[0];
+        if (!a) { ed.err = 'ไม่พบผลประเมินนี้'; draw(); return; }
+        if (!canEdit(monthKey(a.saved_at))) { ed.err = 'แก้ไขได้เฉพาะผลประเมินของเดือนปัจจุบัน'; draw(); return; }
+        var ans = {}; try { ans = JSON.parse(a.answers_json || '{}'); } catch (er) {}
+        SECTIONS.forEach(function (sx, si) { sx.items.forEach(function (t, i) { var r = ans[sx.id + '-' + i]; if (t != null && r && r.v) { st.marks[si + '-' + i] = r.v; if (r.note) st.notes[si + '-' + i] = r.note; } }); });
+        try { ed.photoN = (JSON.parse(a.photos_json || '[]') || []).length; } catch (er) {}
+        st.branch = String(a.branch_code); st.position = a.staff_position || ''; st.staffId = String(a.staff_id || ''); st.note = a.note || '';
+        ed.a = a; ed.loaded = true;
+        loadStaff(); draw();
+      }).catch(function (e) { ed.err = 'โหลดข้อมูลไม่ได้: ' + e.message; draw(); });
+      return;
+    }
     loadStaff();
     draw();
   }
@@ -1340,6 +1369,8 @@
   function gradeOf(t) { return t == null ? '–' : t >= 90 ? 'A' : t >= 80 ? 'B' : t >= 70 ? 'C' : 'D'; }
   function gradeCls(g) { return g === 'A' || g === 'B' ? 'good' : g === '–' ? 'muted' : 'bad'; }
   function round1(x) { return Math.round(x * 10) / 10; }
+  // แก้ไขผลประเมินได้เฉพาะ ASM และเฉพาะเดือนปัจจุบัน
+  function canEdit(monthK) { var u = user(); return !!u && u.role === 'ASM' && monthK === monthKey(new Date()); }
   // คะแนนเต็มส่วน A ของผลประเมินแต่ละครั้ง (เก็บไว้ใน sections_json · ผลเก่าก่อนปรับน้ำหนัก = 35)
   function autoMaxOf(e) { try { var a = JSON.parse(e.sections_json || '{}').auto; if (a && a.length) return a.reduce(function (t, r) { return t + Number(r.w || 0); }, 0) || 35; } catch (er) {} return 35; }
 
@@ -1360,8 +1391,9 @@
   }
 
   /* ---------------- ประเมิน BM · ฟอร์ม (ASM) ---------------- */
-  function viewBmEvalForm() {
+  function viewBmEvalForm(editId) {
     var u = user(), SECS = C.bmEvalSections || [];
+    var ed = editId ? { id: editId, loaded: false, err: '', e: null, photoN: 0 } : null;
     var TABS = [{ id: 'auto', name: 'อัตโนมัติ' }].concat(SECS).concat([{ id: 'sum', name: 'สรุป' }]);
     var st = { branch: '', bmId: '', mgrs: null, data: null, prev: null, tab: 0, marks: {}, notes: {}, caseQ: '', plan: '', agree: '', note: '', sk: { url: '', strokes: [] }, ph: { list: [], busy: 0 }, saving: false, period: monthKey(new Date()), loadErr: '' };
 
@@ -1397,13 +1429,18 @@
     }
 
     function draw() {
+      if (ed && !ed.loaded) {
+        app.innerHTML = '<div class="wrap">' + header('ASM · ' + u.name, 'แก้ไขผลประเมิน BM', true) + (ed.err ? '<div class="alert">' + esc(ed.err) + '</div>' : loading()) + '</div>';
+        wireHeader(); return;
+      }
       var S = stats(), tab = TABS[st.tab], b = branch(st.branch);
       var bm = (st.mgrs || []).filter(function (m) { return m.id === st.bmId; })[0];
-      var prev = (st.evals || []).filter(function (e) { return !bm || String(e.bm_id) === bm.id; })[0];
-      var html = '<div class="wrap">' + header('ASM · ' + u.name + ' · ' + monthLabel(st.period), 'ประเมิน BM', true) +
-        '<div class="grid-ipad-2"><div class="field"><label for="br">สาขา</label><select id="br" class="input"><option value="">— เลือกสาขา —</option>' +
+      var prev = (st.evals || []).filter(function (e) { return (!bm || String(e.bm_id) === bm.id) && (!ed || String(e.eval_id) !== String(ed.id)); })[0];
+      var html = '<div class="wrap">' + header('ASM · ' + u.name + ' · ' + monthLabel(st.period), ed ? 'แก้ไขผลประเมิน BM' : 'ประเมิน BM', true) +
+        (ed ? '<div class="alert" style="background:var(--blue-soft);color:var(--blue-text);margin-bottom:10px">กำลังแก้ไขผลประเมินที่บันทึกเมื่อ ' + esc(fmtDate(ed.e.saved_at)) + ' · รูปเดิม ' + ed.photoN + ' รูปจะเก็บไว้ เพิ่มรูปใหม่ได้ · ถ้าวาดภาพใหม่จะแทนภาพเดิม · ข้อที่เพิ่มเข้ามาใหม่ต้องให้คะแนนก่อนบันทึก</div>' : '') +
+        '<div class="grid-ipad-2"><div class="field"><label for="br">สาขา</label><select id="br" class="input"' + (ed ? ' disabled' : '') + '><option value="">— เลือกสาขา —</option>' +
         BRANCHES.map(function (x) { return '<option value="' + x.code + '"' + (x.code === st.branch ? ' selected' : '') + '>ID' + x.code + ' : ' + esc(x.name) + '</option>'; }).join('') + '</select></div>' +
-        '<div class="field"><label for="bm">BM / ABM ที่ประเมิน</label><select id="bm" class="input"' + (st.mgrs ? '' : ' disabled') + '>' +
+        '<div class="field"><label for="bm">BM / ABM ที่ประเมิน</label><select id="bm" class="input"' + (st.mgrs && !ed ? '' : ' disabled') + '>' +
         (!st.branch ? '<option>— เลือกสาขาก่อน —</option>' : !st.mgrs ? '<option>' + (st.loadErr ? 'โหลดไม่ได้' : 'กำลังโหลด…') + '</option>' : !st.mgrs.length ? '<option value="">ไม่พบ BM / ABM ในชีต</option>' :
           st.mgrs.map(function (m) { return '<option value="' + esc(m.id) + '"' + (m.id === st.bmId ? ' selected' : '') + '>' + esc(m.name) + ' · ' + esc(m.position) + '</option>'; }).join('')) + '</select></div></div>' +
         (st.loadErr ? '<div class="alert" style="margin-top:8px">โหลดข้อมูลสาขาไม่ได้: ' + esc(st.loadErr) + '</div>' : '');
@@ -1500,12 +1537,29 @@
       var answers = {}; Object.keys(st.marks).forEach(function (k) { answers[k] = { v: st.marks[k], note: st.notes[k] || '' }; });
       var sections = { auto: S.auto.rows.map(function (r) { return { k: r.k, v: r.v, pts: r.pts, w: r.w }; }) };
       S.secs.forEach(function (s) { sections[s.id] = { pts: s.pts, w: s.w, p: s.p, n: s.n }; });
-      api({ action: 'saveEval', ev: {
+      api({ action: ed ? 'updateEval' : 'saveEval', ev: {
+        id: ed ? ed.id : undefined,
         period: st.period, branch: st.branch, bmId: bm.id, bmName: bm.name, bmPosition: bm.position,
         auditorId: u.id, auditorName: u.name, autoScore: S.auto.score, bScore: S.bScore, totalScore: S.total, grade: gradeOf(S.total),
         sections: sections, caseQuestion: st.caseQ, bmPlan: st.plan, agreements: st.agree, failedItems: failed, note: st.note, sketch: st.sk.url, photos: photosPayload(st.ph), answers: answers
-      } }, true).then(function (j) { toast('บันทึกผลประเมิน BM แล้ว'); go('#/bmeval/' + j.id); })
+      } }, true).then(function (j) { toast(ed ? 'แก้ไขผลประเมิน BM แล้ว' : 'บันทึกผลประเมิน BM แล้ว'); go('#/bmeval/' + (ed ? ed.id : j.id)); })
         .catch(function (e) { st.saving = false; draw(); toast('บันทึกไม่สำเร็จ: ' + e.message); });
+    }
+    if (ed) {
+      draw();
+      api({ action: 'evals', limit: 1000 }).then(function (jj) {
+        var e = (jj.evals || []).filter(function (x) { return String(x.eval_id) === String(ed.id); })[0];
+        if (!e) { ed.err = 'ไม่พบผลประเมินนี้'; draw(); return; }
+        if (!canEdit(String(e.period))) { ed.err = 'แก้ไขได้เฉพาะผลประเมินของเดือนปัจจุบัน'; draw(); return; }
+        var ans = {}; try { ans = JSON.parse(e.answers_json || '{}'); } catch (er) {}
+        SECS.forEach(function (sx) { sx.items.forEach(function (t, i) { var k = sx.id + '-' + i, r = ans[k]; if (r && r.v) { st.marks[k] = r.v; if (r.note) st.notes[k] = r.note; } }); });
+        try { ed.photoN = (JSON.parse(e.photos_json || '[]') || []).length; } catch (er) {}
+        st.branch = String(e.branch_code); st.bmId = String(e.bm_id); st.period = String(e.period);
+        st.caseQ = e.case_question || ''; st.plan = e.bm_plan || ''; st.agree = e.agreements || ''; st.note = e.note || '';
+        ed.e = e; ed.loaded = true;
+        load();
+      }).catch(function (er) { ed.err = 'โหลดข้อมูลไม่ได้: ' + er.message; draw(); });
+      return;
     }
     draw();
   }
@@ -1599,6 +1653,9 @@
       });
       if (e.note) html += '<div class="card" style="margin-top:14px"><h2 class="h2">โน้ตเพิ่มเติม</h2><p class="small" style="margin:8px 0 0;white-space:pre-wrap">' + esc(e.note) + '</p></div>';
       html += photosView(e.photos_json) + sketchView(e.sketch_url);
+      if (canEdit(String(e.period))) html += '<a class="btn ghost" style="margin-top:14px" href="#/bmeval/edit/' + esc(e.eval_id) + '">แก้ไขผลประเมินนี้</a>';
+      else if (u.role === 'ASM') html += '<p class="tiny muted" style="margin:12px 4px 0">ผลประเมินเดือนที่ผ่านมาแล้วแก้ไขไม่ได้</p>';
+      if (e.edited_at) html += '<p class="tiny muted" style="margin:6px 4px 0">แก้ไขล่าสุด ' + esc(fmtDate(e.edited_at)) + '</p>';
       $('#body').innerHTML = html;
     }).catch(function (er) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(er.message) + '</div>'; });
   }
