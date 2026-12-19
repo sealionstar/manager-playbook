@@ -269,7 +269,8 @@
     var weak = [], strong = [];
     (C.bmEvalSections || []).forEach(function (s) {
       var x = sec[s.id]; if (!x) return;
-      (x.p < x.n ? weak : strong).push({ name: s.name, p: x.p, n: x.n });
+      var nm = s.name + (x.vals && s.inputs ? ' (' + s.inputs.map(function (inp) { return x.vals[inp.k] != null ? (inp.short || inp.name) + ' ' + x.vals[inp.k] + '%' : ''; }).filter(Boolean).join(' · ') + ')' : '');
+      (x.p < x.n ? weak : strong).push({ name: nm, p: x.p, n: x.n });
     });
     var pct = e.total_score === '' || isNaN(t) ? null : t;
     return { pct: pct, lv: tlLevel('bm', pct, false), grade: e.grade || gradeOf(pct), weak: weak, strong: strong, e: e };
@@ -1370,6 +1371,9 @@
   function gradeCls(g) { return g === 'A' || g === 'B' ? 'good' : g === '–' ? 'muted' : 'bad'; }
   function round1(x) { return Math.round(x * 10) / 10; }
   // แก้ไขผลประเมินได้เฉพาะ ASM และเฉพาะเดือนปัจจุบัน
+  // หมวดที่ AM ใส่ตัวเลข % เอง (เช่น ยอดขายและ KPI)
+  function numVal(v) { var n = parseFloat(String(v == null ? '' : v).replace('%', '')); return isNaN(n) ? null : n; }
+  function inputPts(inp, v) { return v == null ? 0 : round1(inp.w * Math.max(0, Math.min(v, 100)) / 100); }
   function canEdit(monthK) { var u = user(); return !!u && u.role === 'ASM' && monthK === monthKey(new Date()); }
   // คะแนนเต็มส่วน A ของผลประเมินแต่ละครั้ง (เก็บไว้ใน sections_json · ผลเก่าก่อนปรับน้ำหนัก = 35)
   function autoMaxOf(e) { try { var a = JSON.parse(e.sections_json || '{}').auto; if (a && a.length) return a.reduce(function (t, r) { return t + Number(r.w || 0); }, 0) || 35; } catch (er) {} return 35; }
@@ -1395,7 +1399,7 @@
     var u = user(), SECS = C.bmEvalSections || [];
     var ed = editId ? { id: editId, loaded: false, err: '', e: null, photoN: 0 } : null;
     var TABS = [{ id: 'auto', name: 'อัตโนมัติ' }].concat(SECS).concat([{ id: 'sum', name: 'สรุป' }]);
-    var st = { branch: '', bmId: '', mgrs: null, data: null, prev: null, tab: 0, marks: {}, notes: {}, caseQ: '', plan: '', agree: '', note: '', sk: { url: '', strokes: [] }, ph: { list: [], busy: 0 }, saving: false, period: monthKey(new Date()), loadErr: '' };
+    var st = { branch: '', bmId: '', mgrs: null, data: null, prev: null, tab: 0, marks: {}, notes: {}, nums: {}, caseQ: '', plan: '', agree: '', note: '', sk: { url: '', strokes: [] }, ph: { list: [], busy: 0 }, saving: false, period: monthKey(new Date()), loadErr: '' };
 
     function load() {
       st.mgrs = null; st.data = null; st.prev = null; st.loadErr = ''; draw();
@@ -1420,6 +1424,11 @@
       var auto = st.data ? computeAuto(st.period, st.data.team, st.data.logs, st.data.audits) : null;
       var secs = SECS.map(function (s) {
         var p = 0, f = 0;
+        if (s.inputs) {
+          var pts = 0;
+          s.inputs.forEach(function (inp) { var v = numVal(st.nums[s.id + '-' + inp.k]); if (v == null) return; if (v >= 100) p++; else f++; pts += inputPts(inp, v); });
+          return { id: s.id, name: s.name, w: s.w, p: p, f: f, n: s.inputs.length, done: p + f === s.inputs.length, pts: round1(pts), inputs: true };
+        }
         s.items.forEach(function (t, i) { var v = st.marks[s.id + '-' + i]; if (v === 'pass') p++; else if (v === 'fail') f++; });
         return { id: s.id, name: s.name, w: s.w, p: p, f: f, n: s.items.length, done: p + f === s.items.length, pts: round1(s.w * p / s.items.length) };
       });
@@ -1485,7 +1494,14 @@
               '<div class="field" style="margin-top:10px"><label for="plan">แผนที่ BM เสนอ</label><textarea id="plan" class="input" placeholder="ทำอะไร ใครทำ เสร็จเมื่อไหร่ วัดผลด้วยตัวเลขอะไร">' + esc(st.plan) + '</textarea>' +
               '<span class="tiny muted">ครั้งหน้าระบบจะดึงแผนนี้มาให้เช็กในข้อ "ติดตามผลและปรับแผน"</span></div></div>';
           }
-          html += '<p class="small muted" style="margin:12px 4px 8px">' + esc(tab.name) + ' · ' + tab.w + ' คะแนน · ติ๊กผ่าน / ไม่ผ่าน</p>';
+          html += '<p class="small muted" style="margin:12px 4px 8px">' + esc(tab.name) + ' · ' + tab.w + ' คะแนน · ' + (tab.inputs ? 'ใส่ตัวเลข % · คะแนน = น้ำหนัก × %Ach (เต็มที่ 100%)' : 'ติ๊กผ่าน / ไม่ผ่าน') + '</p>';
+          (tab.inputs || []).forEach(function (inp) {
+            var k = tab.id + '-' + inp.k, v = numVal(st.nums[k]);
+            html += '<div class="item ' + (v == null ? '' : v >= 100 ? 'pass' : 'fail') + '"><div class="row between" style="align-items:flex-start;gap:10px"><div style="flex:1"><b>' + esc(inp.name) + '</b><div class="small muted">' + esc(inp.how) + '</div></div>' +
+              '<div class="score" style="min-width:64px"><span data-pts="' + k + '">' + inputPts(inp, v) + '</span><span class="small muted">/' + inp.w + '</span></div></div>' +
+              '<div class="row" style="gap:8px;margin-top:10px;align-items:center"><input class="input" data-num="' + k + '" type="number" inputmode="decimal" step="0.1" min="0" placeholder="เช่น 96.5" value="' + esc(st.nums[k] == null ? '' : st.nums[k]) + '" style="max-width:160px;font-size:18px;font-weight:700"><b>%</b></div>' +
+              '<input class="input note" data-note="' + k + '" placeholder="หมายเหตุ (ไม่บังคับ)" value="' + esc(st.notes[k] || '') + '" style="margin-top:8px"></div>';
+          });
           tab.items.forEach(function (t, i) {
             var k = tab.id + '-' + i, v = st.marks[k];
             var ref = '';
@@ -1517,6 +1533,12 @@
         el.onclick = function () { var k = el.getAttribute('data-mark'), v = el.getAttribute('data-v'); st.marks[k] = st.marks[k] === v ? undefined : v; var y = window.scrollY; draw(); window.scrollTo(0, y); };
       });
       app.querySelectorAll('[data-note]').forEach(function (el) { el.oninput = function () { st.notes[el.getAttribute('data-note')] = el.value; }; });
+      app.querySelectorAll('[data-num]').forEach(function (el) {
+        var k = el.getAttribute('data-num'), sid = k.split('-')[0], key = k.slice(sid.length + 1);
+        var inp = (SECS.filter(function (s) { return s.id === sid; })[0].inputs || []).filter(function (x) { return x.k === key; })[0];
+        el.oninput = function () { st.nums[k] = el.value; var o = app.querySelector('[data-pts="' + k + '"]'); if (o) o.textContent = inputPts(inp, numVal(el.value)); };
+        el.onchange = function () { st.nums[k] = el.value; var y = window.scrollY; draw(); window.scrollTo(0, y); };
+      });
       app.querySelectorAll('[data-ex]').forEach(function (el) { el.onclick = function () { st.caseQ = C.bmEvalCaseExamples[Number(el.getAttribute('data-ex'))]; var y = window.scrollY; draw(); window.scrollTo(0, y); }; });
       [['caseQ', 'caseQ'], ['plan', 'plan'], ['agree', 'agree'], ['note', 'note']].forEach(function (p) { var el = $('#' + p[0]); if (el) el.oninput = function () { st[p[1]] = el.value; }; });
       wireSketch(st.sk, function () { var y = window.scrollY; draw(); window.scrollTo(0, y); });
@@ -1534,9 +1556,18 @@
       st.saving = true; draw();
       var failed = [];
       SECS.forEach(function (s) { s.items.forEach(function (t, i) { var k = s.id + '-' + i; if (st.marks[k] === 'fail') failed.push(s.name + ': ' + t + (st.notes[k] ? ' (' + st.notes[k] + ')' : '')); }); });
-      var answers = {}; Object.keys(st.marks).forEach(function (k) { answers[k] = { v: st.marks[k], note: st.notes[k] || '' }; });
+      var answers = {}; Object.keys(st.marks).forEach(function (k) { if (st.marks[k]) answers[k] = { v: st.marks[k], note: st.notes[k] || '' }; });
+      var vals = {};
+      SECS.forEach(function (s) {
+        (s.inputs || []).forEach(function (inp) {
+          var k = s.id + '-' + inp.k, v = numVal(st.nums[k]); if (v == null) return;
+          vals[s.id] = vals[s.id] || {}; vals[s.id][inp.k] = v;
+          answers[k] = { v: v >= 100 ? 'pass' : 'fail', val: v, note: st.notes[k] || '' };
+          if (v < 100) failed.push(s.name + ': ' + inp.name + ' ' + v + '%' + (st.notes[k] ? ' (' + st.notes[k] + ')' : ''));
+        });
+      });
       var sections = { auto: S.auto.rows.map(function (r) { return { k: r.k, v: r.v, pts: r.pts, w: r.w }; }) };
-      S.secs.forEach(function (s) { sections[s.id] = { pts: s.pts, w: s.w, p: s.p, n: s.n }; });
+      S.secs.forEach(function (s) { sections[s.id] = { pts: s.pts, w: s.w, p: s.p, n: s.n }; if (vals[s.id]) sections[s.id].vals = vals[s.id]; });
       api({ action: ed ? 'updateEval' : 'saveEval', ev: {
         id: ed ? ed.id : undefined,
         period: st.period, branch: st.branch, bmId: bm.id, bmName: bm.name, bmPosition: bm.position,
@@ -1552,7 +1583,10 @@
         if (!e) { ed.err = 'ไม่พบผลประเมินนี้'; draw(); return; }
         if (!canEdit(String(e.period))) { ed.err = 'แก้ไขได้เฉพาะผลประเมินของเดือนปัจจุบัน'; draw(); return; }
         var ans = {}; try { ans = JSON.parse(e.answers_json || '{}'); } catch (er) {}
-        SECS.forEach(function (sx) { sx.items.forEach(function (t, i) { var k = sx.id + '-' + i, r = ans[k]; if (r && r.v) { st.marks[k] = r.v; if (r.note) st.notes[k] = r.note; } }); });
+        SECS.forEach(function (sx) {
+          sx.items.forEach(function (t, i) { var k = sx.id + '-' + i, r = ans[k]; if (r && r.v) { st.marks[k] = r.v; if (r.note) st.notes[k] = r.note; } });
+          (sx.inputs || []).forEach(function (inp) { var k = sx.id + '-' + inp.k, r = ans[k]; if (r && r.val != null) { st.nums[k] = String(r.val); if (r.note) st.notes[k] = r.note; } });
+        });
         try { ed.photoN = (JSON.parse(e.photos_json || '[]') || []).length; } catch (er) {}
         st.branch = String(e.branch_code); st.bmId = String(e.bm_id); st.period = String(e.period);
         st.caseQ = e.case_question || ''; st.plan = e.bm_plan || ''; st.agree = e.agreements || ''; st.note = e.note || '';
@@ -1644,7 +1678,15 @@
         var x = sec[s.id]; if (!x && e.sections_json) return; // หมวดที่เพิ่มทีหลัง ไม่มีในผลประเมินเก่า
         x = x || {};
         html += '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">' + esc(s.name) + '</h2><span class="small muted">' + (x.pts || 0) + '/' + (x.w || s.w) + '</span></div>';
-        s.items.forEach(function (t, i) {
+        if (s.inputs && x.vals) {
+          s.inputs.forEach(function (inp) {
+            var v = x.vals[inp.k], r = ans[s.id + '-' + inp.k] || {};
+            html += '<div class="item ' + (v == null ? '' : v >= 100 ? 'pass' : 'fail') + '"><div class="q"><span style="flex:1">' + esc(inp.name) + '</span><b class="' + (v == null ? 'muted' : v >= 100 ? 'good' : 'bad') + '">' + (v == null ? '–' : v + '%') + '</b><span class="small muted" style="margin-left:8px">' + inputPts(inp, v == null ? null : Number(v)) + '/' + inp.w + '</span></div>' +
+              (r.note ? '<div class="small muted" style="margin-top:6px">หมายเหตุ: ' + esc(r.note) + '</div>' : '') + '</div>';
+          });
+          return;
+        }
+        (s.items.length ? s.items : (s.legacyItems || [])).forEach(function (t, i) {
           if (x.n && i >= x.n) return; // ข้อที่เพิ่มทีหลัง
           var r = ans[s.id + '-' + i] || {};
           html += '<div class="item ' + (r.v || '') + '"><div class="q"><span class="n">' + (i + 1) + '</span><span style="flex:1">' + esc(t) + '</span><b class="small ' + (r.v === 'pass' ? 'good' : r.v === 'fail' ? 'bad' : 'muted') + '">' + (r.v === 'pass' ? 'ผ่าน' : r.v === 'fail' ? 'ไม่ผ่าน' : '–') + '</b></div>' +
