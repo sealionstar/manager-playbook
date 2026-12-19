@@ -306,12 +306,14 @@
     });
   }
   function needText(r) {
-    if (!r.done) return '<span class="tiny muted">ยังไม่ประเมินช่วงนี้</span>';
+    if (!r.done) return '<span class="tiny muted">ยังไม่เคยประเมิน</span>';
     var names = function (lv) { return PARTS.filter(function (p) { return r[p[0]].lv === lv; }).map(function (p) { return p[1]; }); };
     var red = names('r'), yel = names('y'), miss = PARTS.filter(function (p) { return !r[p[0]].lv; }).map(function (p) { return p[1]; });
     var t = red.length ? '<span class="tl-t r">ต้องปรับ: ' + red.join(', ') + '</span>' : yel.length ? '<span class="tl-t y">จับตา: ' + yel.join(', ') + '</span>' : '<span class="tl-t g">ผ่านทุกส่วนที่ประเมิน</span>';
     if (red.length && yel.length) t += ' <span class="tiny muted">· จับตา ' + yel.join(', ') + '</span>';
     if (miss.length) t += ' <span class="tiny muted">· ยังไม่ประเมิน ' + miss.join(', ') + '</span>';
+    var last = r.a ? r.a.saved_at : r.e ? r.e.saved_at : '';
+    if (last) t += ' <span class="tiny muted">· ล่าสุด ' + esc(shortDay(last)) + '</span>';
     return t;
   }
   function partCell(r, p) {
@@ -346,8 +348,9 @@
       return '<div style="padding:8px 0;border-top:1px solid #ECEEF1"><div class="row between" style="align-items:flex-start"><span class="small" style="flex:1"><span class="chip" style="margin-right:6px">' + t.p + '</span>' + esc(t.t) +
         (t.must ? ' <span class="chip orange">ข้อหลัก</span>' : '') + '</span><b class="small bad" style="flex:none">' + t.br.length + ' สาขา</b></div>' +
         '<div class="tiny muted" style="margin-top:2px">สาขา ' + t.br.join(', ') + '</div></div>';
-    }).join('') + '</div>' : '<p class="small muted" style="margin:8px 0 0">ยังไม่มีข้อที่ไม่ผ่านในช่วงนี้</p>') + '</div>';
+    }).join('') + '</div>' : '<p class="small muted" style="margin:8px 0 0">ยังไม่มีข้อที่ไม่ผ่าน</p>') + '</div>';
   }
+  function shortDay(iso) { var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }); }
   function shortName(b) { return esc(b.name.replace(/^Studio ?7-?/, '')); }
   function tlHead() {
     return '<div class="tl-head"><span style="flex:1">สาขา</span><span>Store</span><span>Staff</span><span>BM</span></div>';
@@ -368,13 +371,13 @@
       '<div id="body" style="margin-top:14px">' + loading() + '</div></div>';
     wireHeader();
     $('#start').onclick = function () { go('#/audit/new'); };
-    var month = monthKey(new Date());
+    var month = 'all'; // ผลล่าสุดของแต่ละสาขา ไม่แยกเดือน
     loadZone().then(function (d) {
       var rows = zoneStatus(d.audits, d.evals, month);
       var auditedN = rows.filter(function (r) { return r.a; }).length;
       var tops = topFails(rows);
       $('#body').innerHTML =
-        '<div class="card"><div class="row between"><h2 class="h2">สถานะโซนเดือนนี้</h2><span class="small muted">ประเมินหน้าร้าน ' + auditedN + '/17</span></div>' +
+        '<div class="card"><div class="row between"><h2 class="h2">สถานะโซน · ผลล่าสุด</h2><span class="small muted">ประเมินหน้าร้าน ' + auditedN + '/17</span></div>' +
         '<div class="tl-grid">' + PARTS.map(function (p) { return '<span class="small" style="font-weight:600">' + p[1] + '</span>' + tlBar(tlCount(rows, p[0])); }).join('') + '</div>' +
         (tops.length ? '<div class="small muted" style="margin-top:10px;padding-top:8px;border-top:1px solid #ECEEF1">ปัญหาที่เจอบ่อยสุด · <b class="bad">' + tops[0].p + ': ' + esc(tops[0].t) + ' (' + tops[0].br.length + ' สาขา)</b></div>' : '') +
         '</div>' +
@@ -749,7 +752,7 @@
 
   /* ---------------- AM · รายงาน Store · Staff · BM ---------------- */
   function viewResults() {
-    var st = { month: monthKey(new Date()), tab: 'all', open: '', audits: null, evals: null, logs: null };
+    var st = { month: 'all', tab: 'all', open: '', audits: null, evals: null, logs: null };
     app.innerHTML = '<div class="wrap">' + header('ASM · 17 สาขา', 'รายงาน Store · Staff · BM', true) + '<div id="body">' + loading() + '</div></div>';
     wireHeader();
     Promise.all([loadZone(), api({ action: 'logs', limit: 3000 }).catch(function () { return { logs: [] }; })])
@@ -765,10 +768,8 @@
       var auditedN = rows.filter(function (r) { return r.a; }).length, evalN = rows.filter(function (r) { return r.e; }).length;
 
       var html =
-        '<div class="field"><label for="m">ช่วงเวลา</label><select id="m" class="input">' +
-        mlist.map(function (k) { return '<option value="' + k + '"' + (k === st.month ? ' selected' : '') + '>' + esc(monthLabel(k)) + '</option>'; }).join('') +
-        '<option value="all"' + (st.month === 'all' ? ' selected' : '') + '>ทั้งหมด</option></select></div>' +
-        '<div class="seg tl-tabs" style="margin-top:12px">' + [['all', 'ภาพรวม']].concat(PARTS).map(function (t) {
+        '<p class="small muted" style="margin:0 4px">แสดงผลประเมินล่าสุดของแต่ละสาขา</p>' +
+        '<div class="seg tl-tabs" style="margin-top:10px">' + [['all', 'ภาพรวม']].concat(PARTS).map(function (t) {
           return '<button class="choice' + (st.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '" aria-pressed="' + (st.tab === t[0]) + '">' + t[1] + '</button>';
         }).join('') + '</div>' +
         '<p class="tiny muted" style="margin:8px 4px 0">ประเมินหน้าร้านแล้ว ' + auditedN + '/17 สาขา · ประเมิน BM แล้ว ' + evalN + '/17 สาขา</p>';
@@ -802,7 +803,6 @@
           '<div class="grid2" style="margin-top:12px"><a class="btn ghost" href="#/bmeval">ผลประเมิน BM ทั้งหมด</a><a class="btn dark" href="#/bmeval/new">ประเมิน BM</a></div>';
       }
       $('#body').innerHTML = html;
-      $('#m').onchange = function (e) { st.month = e.target.value; st.open = ''; draw(); };
       app.querySelectorAll('[data-tab]').forEach(function (el) { el.onclick = function () { st.tab = el.getAttribute('data-tab'); st.open = ''; draw(); }; });
       app.querySelectorAll('[data-open]').forEach(function (el) {
         el.onclick = function (ev) {
@@ -837,7 +837,7 @@
         }
         if (!h) h = '<p class="small good" style="margin:0">ไม่มีข้อที่ไม่ผ่านในส่วนที่ประเมิน</p>';
         var miss = PARTS.filter(function (p) { return !r[p[0]].lv; }).map(function (p) { return p[1]; });
-        if (miss.length) h += '<p class="tiny muted" style="margin:8px 0 0">ยังไม่ประเมิน ' + miss.join(', ') + ' ในช่วงนี้</p>';
+        if (miss.length) h += '<p class="tiny muted" style="margin:8px 0 0">ยังไม่เคยประเมิน ' + miss.join(', ') + '</p>';
         h += '<div class="grid2" style="margin-top:10px">' +
           (r.a ? '<a class="btn ghost small" style="width:100%" href="#/audit/' + esc(r.a.audit_id) + '">ดูผลประเมินเต็ม</a>' : '<a class="btn ghost small" style="width:100%" href="#/branch/' + r.b.code + '">หน้าสาขา</a>') +
           (r.e ? '<a class="btn ghost small" style="width:100%" href="#/bmeval/' + esc(r.e.eval_id) + '">ผลประเมิน BM</a>' : '<a class="btn ghost small" style="width:100%" href="#/bmeval/new">ประเมิน BM</a>') + '</div>';
@@ -845,7 +845,7 @@
       }
       // กิจกรรมโค้ชของ BM ต่อสาขา (ย้ายมาจากหน้าผลประเมินเดิม)
       function bmActivityTable() {
-        var inM = function (d) { return st.month === 'all' || monthKey(d) === st.month; };
+        var cm = monthKey(new Date()), inM = function (d) { return monthKey(d) === cm; };
         var act = {};
         BRANCHES.forEach(function (b) { act[b.code] = { score: [], demo: 0 }; });
         st.logs.filter(function (l) { return inM(l.saved_at); }).forEach(function (l) {
@@ -853,7 +853,7 @@
           if (l.type === 'score' && l.bm_name !== 'ASM') a.score.push(l);
           if (l.type === 'demo' && Number(l.pct) === 100) a.demo++;
         });
-        return '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">กิจกรรมโค้ชของ BM</h2><span class="small muted">' + esc(monthLabel(st.month)) + '</span></div>' +
+        return '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">กิจกรรมโค้ชของ BM</h2><span class="small muted">' + esc(monthLabel(cm)) + '</span></div>' +
           '<div class="card" style="padding:0;overflow-x:auto"><table class="tbl"><thead><tr><th>สาขา</th><th>ประเมินพนักงาน</th><th>เฉลี่ย</th><th>Role-play</th><th>Demo ผ่าน</th></tr></thead><tbody>' +
           BRANCHES.map(function (b) {
             var a = act[b.code], sAvg = avgOf(a.score.map(function (l) { return l.pct; }));
