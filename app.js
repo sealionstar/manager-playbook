@@ -461,7 +461,9 @@
       if (!a) { $('#body').innerHTML = '<div class="alert">ไม่พบผลประเมินนี้</div>'; return; }
       return api({ action: 'evals', branch: a.branch_code, limit: 24 }).catch(function () { return { evals: [] }; }).then(function (ej) {
         var mk = monthKey(a.saved_at);
-        var e = (ej.evals || []).filter(function (x) { return String(x.period) === mk; })[0] || null;
+        // ใช้ผลประเมิน BM เดือนเดียวกันก่อน ถ้าไม่มีใช้ครั้งล่าสุดก่อนหน้านั้น
+        var EV = ej.evals || [];
+        var e = EV.filter(function (x) { return String(x.period) === mk; })[0] || EV.filter(function (x) { return String(x.period) <= mk; })[0] || null;
         render_(a, all.filter(function (x) { return String(x.branch_code) === String(a.branch_code); }), e);
       });
     }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
@@ -516,7 +518,7 @@
       // BM
       html += '<div class="card" style="margin-top:12px"><div class="row between"><h2 class="h2">BM</h2>' + (P.bm.lv ? tl(P.bm.lv, 'เกรด ' + esc(P.bm.grade) + ' · ' + P.bm.pct, 'wide') : '') + '</div>';
       if (!e) {
-        html += '<p class="small muted" style="margin:6px 0 0">ยังไม่มีผลประเมิน BM เดือน' + esc(monthLabel(monthKey(a.saved_at))) + '</p>' +
+        html += '<p class="small muted" style="margin:6px 0 0">ยังไม่มีผลประเมิน BM ของสาขานี้</p>' +
           (u.role === 'ASM' ? '<a class="btn ghost small" style="margin-top:10px" href="#/bmeval/new">ประเมิน BM</a>' : '');
       } else {
         html += '<div class="tiny muted" style="margin-top:2px">จากผลประเมิน BM ' + esc(monthLabel(String(e.period))) + (e.bm_name ? ' · ' + esc(e.bm_name) : '') + '</div>' +
@@ -1600,7 +1602,7 @@
 
   /* ---------------- ประเมิน BM · ภาพรวม 17 สาขา (ASM) ---------------- */
   function viewBmEvalList() {
-    var st = { month: monthKey(new Date()), evals: null };
+    var st = { month: 'all', evals: null };
     app.innerHTML = '<div class="wrap">' + header('ASM · 17 สาขา', 'ผลประเมิน BM', true) +
       '<a class="btn" href="#/bmeval/new">ประเมิน BM</a><div id="body" style="margin-top:14px">' + loading() + '</div></div>';
     wireHeader();
@@ -1609,7 +1611,7 @@
     function draw() {
       var months = {}; months[monthKey(new Date())] = 1; st.evals.forEach(function (e) { if (e.period) months[e.period] = 1; });
       var mlist = Object.keys(months).sort().reverse();
-      var inM = st.evals.filter(function (e) { return e.period === st.month; });
+      var inM = st.evals.filter(function (e) { return st.month === 'all' || e.period === st.month; });
       var latest = {}; inM.forEach(function (e) { if (!latest[e.branch_code]) latest[e.branch_code] = e; });
       var hist = {}; st.evals.forEach(function (e) { hist[e.branch_code] = hist[e.branch_code] || {}; if (!hist[e.branch_code][e.period]) hist[e.branch_code][e.period] = e; });
       var L = Object.keys(latest).map(function (k) { return latest[k]; });
@@ -1623,28 +1625,28 @@
       var autoAvg = avgOf(L.map(function (e) { return Number(e.auto_score) / autoMaxOf(e) * 100; }));
       var fails = {}; L.forEach(function (e) { String(e.failed_items || '').split(' | ').filter(Boolean).forEach(function (f) { var k = f.replace(/\s*\(.*\)$/, ''); fails[k] = fails[k] || []; fails[k].push(e.branch_code); }); });
       var tops = Object.keys(fails).map(function (k) { return { t: k, br: fails[k] }; }).sort(function (a, b) { return b.br.length - a.br.length; }).slice(0, 6);
-      var prevMonths = mlist.filter(function (m) { return m < st.month; }).slice(0, 2).reverse();
+      var prevMonths = st.month === 'all' ? [] : mlist.filter(function (m) { return m < st.month; }).slice(0, 2).reverse();
       var rows = BRANCHES.slice().sort(function (x, y) { var a = latest[x.code], b = latest[y.code]; if (!a && !b) return 0; if (!a) return 1; if (!b) return -1; return Number(b.total_score) - Number(a.total_score); });
       var rank = 0;
       $('#body').innerHTML =
-        '<div class="field"><label for="m">เดือน</label><select id="m" class="input">' + mlist.map(function (k) { return '<option value="' + k + '"' + (k === st.month ? ' selected' : '') + '>' + esc(monthLabel(k)) + '</option>'; }).join('') + '</select></div>' +
+        '<div class="field"><label for="m">เดือน</label><select id="m" class="input"><option value="all"' + (st.month === 'all' ? ' selected' : '') + '>ล่าสุดของแต่ละสาขา (ทุกเดือน)</option>' + mlist.map(function (k) { return '<option value="' + k + '"' + (k === st.month ? ' selected' : '') + '>' + esc(monthLabel(k)) + '</option>'; }).join('') + '</select></div>' +
         '<div class="grid3" style="margin-top:12px"><div class="card dark stat"><div class="label">ประเมินแล้ว</div><div class="value">' + L.length + '/17</div></div>' +
         '<div class="card stat"><div class="label">คะแนนเฉลี่ย</div><div class="value ' + pctColor(avg) + '">' + (avg == null ? '–' : avg) + '</div></div>' +
         '<div class="card stat"><div class="label">เกรด A · B · C · D</div><div class="value" style="font-size:18px">' + gc.A + ' · ' + gc.B + ' · <span class="bad">' + gc.C + ' · ' + gc.D + '</span></div></div></div>' +
         '<div class="grid-ipad-2" style="margin-top:12px"><div class="card"><h2 class="h2">เฉลี่ยรายหมวด (%)</h2><div style="margin-top:10px;display:flex;flex-direction:column;gap:8px">' +
         [{ name: 'A · อัตโนมัติ', p: autoAvg }].concat(secAvg).map(function (s) { return '<div class="row"><span class="small ellipsis" style="width:46%">' + esc(s.name) + '</span>' + bar(s.p) + '<span class="small" style="width:44px;text-align:right;font-weight:700">' + pctTxt(s.p) + '</span></div>'; }).join('') + '</div></div>' +
         '<div class="card"><h2 class="h2">ข้อที่ BM ยังไม่ผ่านบ่อย</h2>' + (tops.length ? tops.map(function (t) { return '<div style="padding:8px 0;border-top:1px solid #ECEEF1"><div class="row between" style="align-items:flex-start"><span class="small" style="flex:1">' + esc(t.t) + '</span><b class="small bad">' + t.br.length + ' สาขา</b></div><div class="tiny muted">' + t.br.join(', ') + '</div></div>'; }).join('') : '<p class="small muted" style="margin:8px 0 0">' + (L.length ? 'ผ่านทุกข้อ' : 'ยังไม่มีข้อมูลเดือนนี้') + '</p>') + '</div></div>' +
-        '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">อันดับ BM</h2><span class="small muted">' + esc(monthLabel(st.month)) + '</span></div>' +
+        '<div class="row between" style="margin:18px 4px 8px"><h2 class="h2">อันดับ BM</h2><span class="small muted">' + (st.month === 'all' ? 'ผลล่าสุดของแต่ละสาขา' : esc(monthLabel(st.month))) + '</span></div>' +
         '<div class="card" style="padding:0;overflow-x:auto"><table class="tbl"><thead><tr><th>#</th><th>สาขา · BM</th>' + prevMonths.map(function (m) { return '<th class="num">' + esc(monthLabel(m).split(' ')[0].slice(0, 6)) + '</th>'; }).join('') + '<th class="num">A</th><th class="num">B</th><th class="num">รวม</th><th class="num">เกรด</th></tr></thead><tbody>' +
         rows.map(function (b) {
           var e = latest[b.code];
           var pm = prevMonths.map(function (m) { var x = hist[b.code] && hist[b.code][m]; return '<td class="num muted">' + (x ? x.total_score : '–') + '</td>'; }).join('');
           if (!e) return '<tr><td></td><td><b>' + b.code + '</b> <span class="muted">' + esc(b.name.replace(/^Studio ?7-?/, '')) + '</span></td>' + pm + '<td colspan="4" class="small bad">ยังไม่ประเมิน</td></tr>';
           rank++;
-          return '<tr data-go="' + esc(e.eval_id) + '" style="cursor:pointer"><td class="muted">' + rank + '</td><td><b>' + b.code + '</b> ' + esc(firstName(e.bm_name)) + '<div class="tiny muted">' + esc(b.name.replace(/^Studio ?7-?/, '')) + '</div></td>' + pm +
+          return '<tr data-go="' + esc(e.eval_id) + '" style="cursor:pointer"><td class="muted">' + rank + '</td><td><b>' + b.code + '</b> ' + esc(firstName(e.bm_name)) + '<div class="tiny muted">' + esc(b.name.replace(/^Studio ?7-?/, '')) + (st.month === 'all' ? ' · ' + esc(monthLabel(e.period)) : '') + '</div></td>' + pm +
             '<td class="num">' + e.auto_score + '</td><td class="num">' + e.b_score + '</td><td class="num"><b class="' + pctColor(e.total_score) + '">' + e.total_score + '</b></td><td class="num"><b class="' + gradeCls(e.grade) + '">' + esc(e.grade) + '</b></td></tr>';
         }).join('') + '</tbody></table></div>' +
-        '<p class="tiny muted" style="margin:8px 4px 0">A = อัตโนมัติ 35 คะแนน · B = AM ประเมิน 65 คะแนน · แตะแถวเพื่อดูรายละเอียด</p>';
+        '<p class="tiny muted" style="margin:8px 4px 0">A = คะแนนอัตโนมัติ · B = คะแนนที่ AM ประเมิน · แตะแถวเพื่อดูรายละเอียด</p>';
       $('#m').onchange = function (e) { st.month = e.target.value; draw(); };
       app.querySelectorAll('[data-go]').forEach(function (el) { el.onclick = function () { go('#/bmeval/' + el.getAttribute('data-go')); }; });
     }
