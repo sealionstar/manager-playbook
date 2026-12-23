@@ -286,3 +286,9 @@ details > summary::before { content: '▸ '; } details[open] > summary::before {
 .sc5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
 .sc5 button { min-height: 44px; border-radius: 10px; border: 1px solid var(--line-2); background: #fff; font: inherit; font-size: 17px; font-weight: 700; color: var(--text); cursor: pointer; }
 .sc5 button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+
+/* เช็กลิสต์ Demo (ติ๊กได้หลายตัวเลือก) */
+.ck { display: grid; gap: 6px; margin-top: 10px; }
+.ck label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 14px; }
+.ck label.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue-text); font-weight: 600; }
+.ck input[type=checkbox] { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--blue); }
