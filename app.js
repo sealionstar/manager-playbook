@@ -895,7 +895,7 @@
 
   /* ---------------- BM · หน้าแรก ---------------- */
   var BM_TOOLS = [
-    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · ความรู้ Mac'],
+    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · ความรู้ Mac · Demo Apple Watch'],
     ['demo', 'Demo Product', 'เฉพาะ PIA · Mac iPad Pencil Watch'],
     ['roleplay', 'Role-play', 'สุ่มโจทย์ตามอุปกรณ์ · จับเวลา 10 นาที'],
     ['history', 'ประวัติการฝึกทีม', 'ใครฝึกเรื่องอะไรไปแล้วบ้าง'],
@@ -949,7 +949,7 @@
     var u = user(), items = C.scoreItems || [], code = branchCode || u.branch, isAm = u.role === 'ASM';
     var rp = store('mp_rp'); store('mp_rp', null);
     var CATS = C.scoreCats || [{ id: 'sale', name: 'การขายหน้าร้าน' }];
-    var st = { team: null, staffId: preId || (rp && rp.staffId) || '', cat: 'sale', marks: {}, nums: {}, note: '', topic: rp ? 'Role-play · ' + rp.who : '', saving: false, hist: [] };
+    var st = { team: null, staffId: preId || (rp && rp.staffId) || '', cat: 'sale', marks: {}, nums: {}, sel: {}, other: {}, note: '', topic: rp ? 'Role-play · ' + rp.who : '', saving: false, hist: [] };
     // หมวดให้คะแนน 1–5 (เช่น ความรู้ Mac) · รายการข้อแบบแบน
     function catOf(id) { return CATS.filter(function (c) { return c.id === id; })[0] || CATS[0]; }
     function flat(c) { var out = []; (c.groups || []).forEach(function (g, gi) { g.items.forEach(function (it, ii) { out.push({ k: gi + '-' + ii, t: it.t, g: g.name }); }); }); return out; }
@@ -960,12 +960,13 @@
       .catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดรายชื่อไม่ได้: ' + esc(e.message) + '</div>'; });
 
     function catTabs() {
-      return CATS.length < 2 ? '' : '<div class="field" style="margin-top:12px"><label>หมวดที่ประเมิน</label><div class="seg" style="margin-top:6px">' + CATS.map(function (c) {
+      return CATS.length < 2 ? '' : '<div class="field" style="margin-top:12px"><label>หมวดที่ประเมิน</label><div class="seg" style="margin-top:6px;flex-wrap:wrap;overflow:visible">' + CATS.map(function (c) {
         return '<button class="choice' + (st.cat === c.id ? ' on' : '') + '" data-cat="' + c.id + '" aria-pressed="' + (st.cat === c.id) + '">' + esc(c.name) + '</button>';
       }).join('') + '</div>' + (catOf(st.cat).sub ? '<p class="tiny muted" style="margin:6px 4px 0">' + esc(catOf(st.cat).sub) + '</p>' : '') + '</div>';
     }
     function draw() {
       if (catOf(st.cat).scale) return drawScale();
+      if (catOf(st.cat).check) return drawCheck();
       var who = st.team.filter(function (m) { return m.id === st.staffId; })[0];
       var p = 0, f = 0; items.forEach(function (t, i) { if (st.marks[i] === 'pass') p++; else if (st.marks[i] === 'fail') f++; });
       var all = p + f === items.length, pct = p + f ? Math.round(p / (p + f) * 100) : null;
@@ -1004,6 +1005,57 @@
     function wireCommon() {
       $('#emp').onchange = function (e) { st.staffId = e.target.value; draw(); };
       app.querySelectorAll('[data-cat]').forEach(function (el) { el.onclick = function () { st.cat = el.getAttribute('data-cat'); var y = window.scrollY; draw(); window.scrollTo(0, y); }; });
+    }
+    // เช็กลิสต์ Demo (ติ๊กได้หลายตัวเลือก)
+    function drawCheck() {
+      var c = catOf(st.cat), G = c.groups || [];
+      var who = st.team.filter(function (m) { return m.id === st.staffId; })[0];
+      var picked = function (gi) { var o = st.sel[gi] || {}; return Object.keys(o).filter(function (k) { return o[k]; }).length + (String(st.other[gi] || '').trim() ? 1 : 0); };
+      var max = 0, sum = 0;
+      G.forEach(function (g, gi) { if (g.mode !== 'score') return; max += g.options.length; var o = st.sel[gi] || {}; g.options.forEach(function (x, oi) { if (o[oi]) sum++; }); });
+      var left = G.filter(function (g, gi) { return !picked(gi); }).length, all = !left;
+      var pct = max ? Math.round(sum / max * 100) : null;
+      var grade = pct >= 90 ? 'เกรด A · พร้อมขายจริง' : pct >= 80 ? 'เกรด B · ใกล้แล้ว' : pct >= 60 ? 'เกรด C · ฝึกซ้ำสัปดาห์นี้' : 'เกรด D · ต้องโค้ชใหม่';
+      var prev = who ? st.hist.filter(function (l) { return l.staff_id === who.id && l.topic === c.topic; }).slice(0, 3) : [];
+      var html =
+        '<div class="field"><label for="emp">พนักงาน</label>' + staffSelect('emp', st.team, st.staffId) + '</div>' + catTabs() +
+        (prev.length ? '<p class="small muted" style="margin:8px 4px 0">' + esc(c.name) + ' ครั้งก่อน: ' + prev.map(function (l) { return fmtDate(l.saved_at).split(' ').slice(0, 2).join(' ') + ' <b class="' + pctColor(l.pct) + '">' + l.pct + '%</b>'; }).join(' · ') + '</p>' : '');
+      G.forEach(function (g, gi) {
+        var o = st.sel[gi] || {};
+        html += '<div class="card" style="margin-top:12px"><div class="row between" style="align-items:flex-start;gap:8px"><b style="flex:1">' + (gi + 1) + '. ' + esc(g.name) + '</b>' +
+          (g.mode === 'score' ? '<span class="chip blue" style="flex:none">นับคะแนน</span>' : '<span class="chip" style="flex:none">ข้อมูลลูกค้า</span>') + '</div>' +
+          '<div class="ck">' + g.options.map(function (x, oi) {
+            return '<label class="' + (o[oi] ? 'on' : '') + '"><input type="checkbox" data-g="' + gi + '" data-o="' + oi + '"' + (o[oi] ? ' checked' : '') + '><span>' + esc(x) + '</span></label>';
+          }).join('') +
+          '<input class="input" data-oth="' + gi + '" placeholder="อื่น ๆ (ถ้ามี)" value="' + esc(st.other[gi] || '') + '" style="margin-top:6px"></div></div>';
+      });
+      html += '<div class="card dark" style="margin-top:12px"><div class="row between"><span class="small muted">ถามความต้องการ + ทำไมต้องใช้ Apple Watch</span><span style="font-size:28px;font-weight:700;color:' + (pct != null && pct < PASS_LINE ? '#FF9B5C' : '#8FB2FF') + '">' + sum + '/' + max + '</span></div><div class="small" style="margin-top:4px">' + pct + '% · ' + grade + '</div></div>' +
+        '<div class="field" style="margin-top:12px"><label for="note">โน้ตโค้ช</label><textarea id="note" class="input" placeholder="เช่น ยังไม่พูดเรื่องความปลอดภัย / SOS · ให้ฝึก Demo ตรวจจับการล้ม">' + esc(st.note) + '</textarea></div>';
+      var ready = who && all && !st.saving;
+      html += '<div class="bottombar"><div class="inner"><button class="btn" id="save"' + (ready ? '' : ' disabled') + '>' + (st.saving ? 'กำลังบันทึก…' : !who ? 'เลือกพนักงานก่อน' : !all ? 'ยังเหลือ ' + left + ' ข้อที่ยังไม่ได้ติ๊ก' : 'บันทึกผล ' + esc(c.name)) + '</button></div></div>';
+      $('#body').innerHTML = html;
+      wireCommon();
+      app.querySelectorAll('[data-g]').forEach(function (el) {
+        el.onchange = function () { var gi = el.getAttribute('data-g'); st.sel[gi] = st.sel[gi] || {}; st.sel[gi][el.getAttribute('data-o')] = el.checked; var y = window.scrollY; draw(); window.scrollTo(0, y); };
+      });
+      app.querySelectorAll('[data-oth]').forEach(function (el) {
+        el.oninput = function () { st.other[el.getAttribute('data-oth')] = el.value; };
+        el.onchange = function () { var y = window.scrollY; draw(); window.scrollTo(0, y); };
+      });
+      $('#note').oninput = function (e) { st.note = e.target.value; };
+      $('#save').onclick = function () {
+        if (!ready) return;
+        st.saving = true; draw();
+        var answers = { cat: c.id }, failed = [];
+        G.forEach(function (g, gi) {
+          var o = st.sel[gi] || {};
+          answers[gi] = { q: g.name, picked: g.options.filter(function (x, oi) { return o[oi]; }), other: String(st.other[gi] || '').trim() };
+          if (g.mode === 'score') g.options.forEach(function (x, oi) { if (!o[oi]) failed.push(c.name + ': ไม่ได้' + (gi === 1 ? 'ถาม ' : 'พูดเรื่อง ') + x); });
+        });
+        saveLog({ type: 'score', branch: code, staffId: who.id, staffName: who.name, staffPosition: who.position, topic: c.topic || c.name, score: sum, maxScore: max, pct: pct, failedItems: failed, note: st.note, answers: answers })
+          .then(function () { toast('บันทึกผล ' + c.name + ' ของ ' + firstName(who.name) + ' แล้ว'); go(isAm ? '#/history/' + code : '#/bm/history'); })
+          .catch(function (e) { st.saving = false; draw(); toast('บันทึกไม่สำเร็จ: ' + e.message); });
+      };
     }
     // หมวดให้คะแนน 1–5
     function drawScale() {
