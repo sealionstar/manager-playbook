@@ -895,7 +895,7 @@
 
   /* ---------------- BM · หน้าแรก ---------------- */
   var BM_TOOLS = [
-    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · PIA (Product) · Mac · Demo Apple Watch'],
+    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · PIA Mac · PIA Apple Watch · Demo Apple Watch'],
     ['demo', 'Demo Product', 'เฉพาะ PIA · Mac iPad Pencil Watch'],
     ['roleplay', 'Role-play', 'สุ่มโจทย์ตามอุปกรณ์ · จับเวลา 10 นาที'],
     ['history', 'ประวัติการฝึกทีม', 'ใครฝึกเรื่องอะไรไปแล้วบ้าง'],
@@ -2016,7 +2016,7 @@
                 (fails.length ? '<div class="tiny bad" style="margin-top:4px">ต้องฝึกต่อ: ' + fails.map(esc).join(' · ') + '</div>' : '') +
                 (l.note ? '<div class="tiny muted" style="margin-top:2px">โน้ต: ' + esc(l.note) + '</div>' : '') + '</div>';
             }).join('') : '<p class="small muted" style="margin:4px 0">ยังไม่มีบันทึกการฝึกในช่วงนี้</p>') +
-              ('<div class="row" style="gap:8px;margin-top:8px"><a class="btn ghost small" href="' + (isAm ? '#/am/roleplay' : '#/bm/roleplay') + '">Role-play</a>' + '<a class="btn ghost small" href="' + (isAm ? '#/am/score/' + esc(st.code) + '/' + esc(x.m.id) : '#/bm/score/' + esc(x.m.id)) + '">ประเมินพนักงาน (ขาย · PIA Mac · Demo Watch)</a></div>') + '</td></tr>';
+              ('<div class="row" style="gap:8px;margin-top:8px"><a class="btn ghost small" href="' + (isAm ? '#/am/roleplay' : '#/bm/roleplay') + '">Role-play</a>' + '<a class="btn ghost small" href="' + (isAm ? '#/am/score/' + esc(st.code) + '/' + esc(x.m.id) : '#/bm/score/' + esc(x.m.id)) + '">ประเมินพนักงาน (ขาย · PIA · Demo Watch)</a></div>') + '</td></tr>';
           }
           return tr;
         }).join('') + '</tbody></table></div>' +
