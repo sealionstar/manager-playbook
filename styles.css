@@ -297,3 +297,7 @@ details > summary::before { content: '▸ '; } details[open] > summary::before {
 .guide-btn { margin-top: 8px; background: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--blue-text); cursor: pointer; min-height: 32px; font-family: inherit; }
 .guide { margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: var(--blue-soft); color: var(--blue-text); font-size: 13px; line-height: 1.6; }
 .guide[hidden] { display: none; }
+
+/* แถบหมวดประเมินพนักงาน · แถวเดียว (มือถือเลื่อนซ้าย-ขวา) */
+.seg.cat-tabs { flex-wrap: nowrap; overflow-x: auto; gap: 4px; -webkit-overflow-scrolling: touch; }
+.seg.cat-tabs .choice { flex: 1 0 auto; min-width: 0; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
