@@ -895,7 +895,7 @@
 
   /* ---------------- BM · หน้าแรก ---------------- */
   var BM_TOOLS = [
-    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · PIA Mac / iPad / iPhone / Watch / AirPods'],
+    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · PIA Mac / iPad / iPhone / Watch / AirPods · ภาษาอังกฤษ'],
     ['demo', 'Demo Product', 'เฉพาะ PIA · Mac iPad Pencil Watch'],
     ['roleplay', 'Role-play', 'สุ่มโจทย์ตามอุปกรณ์ · จับเวลา 10 นาที'],
     ['history', 'ประวัติการฝึกทีม', 'ใครฝึกเรื่องอะไรไปแล้วบ้าง'],
@@ -1066,7 +1066,8 @@
       var ptsOf = function (x) { var v = st.nums[x.k] || 0; return c.weighted ? x.w * v / c.scale : v; };
       var done = F.filter(function (x) { return st.nums[x.k]; }).length, sum = Math.round(F.reduce(function (t, x) { return t + ptsOf(x); }, 0) * 10) / 10;
       var all = done === F.length, pct = done ? Math.round(sum / max * 100) : null;
-      var grade = !all ? 'ให้คะแนนให้ครบ ' + F.length + ' ข้อ' : pct >= 90 ? 'เกรด A · พร้อมขายจริง' : pct >= 80 ? 'เกรด B · ใกล้แล้ว' : pct >= 60 ? 'เกรด C · ฝึกซ้ำสัปดาห์นี้' : 'เกรด D · ต้องโค้ชใหม่';
+      var GL = c.grades || ['เกรด A · พร้อมขายจริง', 'เกรด B · ใกล้แล้ว', 'เกรด C · ฝึกซ้ำสัปดาห์นี้', 'เกรด D · ต้องโค้ชใหม่'];
+      var grade = !all ? 'ให้คะแนนให้ครบ ' + F.length + ' ข้อ' : pct >= 90 ? GL[0] : pct >= 80 ? GL[1] : pct >= 60 ? GL[2] : GL[3];
       var prev = who ? st.hist.filter(function (l) { return l.staff_id === who.id && isTopic(c, l.topic); }).slice(0, 3) : [];
       var html =
         '<div class="field"><label for="emp">พนักงาน</label>' + staffSelect('emp', st.team, st.staffId) + '</div>' + catTabs() +
@@ -1085,6 +1086,18 @@
             '<div class="sc5" role="group" aria-label="คะแนน 1 ถึง 5">' + [1, 2, 3, 4, 5].map(function (x) { return '<button data-k="' + k + '" data-n="' + x + '" class="' + (v === x ? 'on' : '') + '" aria-pressed="' + (v === x) + '">' + x + '</button>'; }).join('') + '</div></div>';
         });
       });
+      if (c.extra) {
+        var X = c.extra, xs = st.sel.x3 || {};
+        html += '<div class="card" style="margin-top:16px"><b>' + esc(X.q) + '</b><div class="tiny muted">ไม่บังคับ · ติ๊กภาษาที่พูดได้ แล้วเลือกระดับ</div>' +
+          (X.guide ? '<button type="button" class="guide-btn" data-guide="x3" aria-expanded="' + (!!st.guide.x3) + '">' + (st.guide.x3 ? 'ซ่อนแนวทาง' : 'แนวทางการแนะนำ') + '</button><div class="guide" id="g-x3"' + (st.guide.x3 ? '' : ' hidden') + '>' + esc(X.guide) + '</div>' : '') +
+          '<div class="ck">' + X.langs.concat(['อื่น ๆ']).map(function (L, li) {
+            var on = !!xs[li];
+            return '<label class="' + (on ? 'on' : '') + '"><input type="checkbox" data-x3="' + li + '"' + (on ? ' checked' : '') + '><span>' + esc(L) + '</span></label>' +
+              (on ? (li === X.langs.length ? '<input class="input" id="x3Other" placeholder="ภาษาอะไร" value="' + esc(st.other.x3 || '') + '">' : '') +
+                '<div class="sc5" style="margin:0 0 6px">' + X.levels.map(function (t, i) { return '<button type="button" class="' + ((st.nums['x3-' + li] || 0) === i + 1 ? 'on' : '') + '" data-x3l="' + li + '" data-n="' + (i + 1) + '" title="' + esc(t) + '">' + (i + 1) + '</button>'; }).join('') + '</div>' +
+                '<div class="tiny muted" style="margin:-2px 2px 6px">' + (st.nums['x3-' + li] ? 'ระดับ ' + st.nums['x3-' + li] + ' · ' + esc(X.levels[st.nums['x3-' + li] - 1]) : X.levels.map(function (t, i) { return (i + 1) + ' = ' + t; }).join(' · ')) + '</div>' : '');
+          }).join('') + '</div></div>';
+      }
       if (c.learn) {
         var lo = st.sel.learn || {};
         html += '<div class="card" style="margin-top:16px"><b>' + esc(c.learn.q) + '</b><div class="tiny muted">ไม่บังคับ · ติ๊กได้หลายข้อ</div><div class="ck">' + c.learn.options.map(function (x, oi) {
@@ -1107,6 +1120,13 @@
         el.onchange = function () { st.sel.learn = st.sel.learn || {}; st.sel.learn[el.getAttribute('data-learn')] = el.checked; el.parentNode.className = el.checked ? 'on' : ''; };
       });
       if ($('#learnOther')) $('#learnOther').oninput = function (e) { st.other.learn = e.target.value; };
+      app.querySelectorAll('[data-x3]').forEach(function (el) {
+        el.onchange = function () { st.sel.x3 = st.sel.x3 || {}; st.sel.x3[el.getAttribute('data-x3')] = el.checked; var y = window.scrollY; draw(); window.scrollTo(0, y); };
+      });
+      app.querySelectorAll('[data-x3l]').forEach(function (el) {
+        el.onclick = function () { var k = 'x3-' + el.getAttribute('data-x3l'), x = Number(el.getAttribute('data-n')); st.nums[k] = st.nums[k] === x ? 0 : x; var y = window.scrollY; draw(); window.scrollTo(0, y); };
+      });
+      if ($('#x3Other')) $('#x3Other').oninput = function (e) { st.other.x3 = e.target.value; };
       $('#note').oninput = function (e) { st.note = e.target.value; };
       $('#save').onclick = function () {
         if (!ready) return;
@@ -1115,7 +1135,9 @@
         F.forEach(function (x) { answers[x.k] = st.nums[x.k]; if (st.nums[x.k] <= 2) failed.push(c.name + ': ' + x.t + ' (' + st.nums[x.k] + '/' + c.scale + ')'); });
         var want = [];
         if (c.learn) { var lo = st.sel.learn || {}; c.learn.options.forEach(function (x, oi) { if (lo[oi]) want.push(x); }); if (String(st.other.learn || '').trim()) want.push(String(st.other.learn).trim()); answers.learn = want; }
-        var note = (want.length ? 'อยากเรียนรู้เพิ่ม: ' + want.join(', ') : '') + (want.length && st.note ? ' · ' : '') + st.note;
+        var x3 = [];
+        if (c.extra) { var xs = st.sel.x3 || {}; c.extra.langs.concat(['อื่น ๆ']).forEach(function (L, li) { if (!xs[li]) return; var nm = li === c.extra.langs.length ? (String(st.other.x3 || '').trim() || 'อื่น ๆ') : L, lv = st.nums['x3-' + li] || 0; x3.push({ lang: nm, level: lv }); }); answers.third = x3; }
+        var note = [x3.length ? 'ภาษาที่ 3: ' + x3.map(function (x) { return x.lang + (x.level ? ' ระดับ ' + x.level + '/5' : ''); }).join(', ') : '', want.length ? 'อยากเรียนรู้เพิ่ม: ' + want.join(', ') : '', st.note].filter(Boolean).join(' · ');
         saveLog({ type: 'score', branch: code, staffId: who.id, staffName: who.name, staffPosition: who.position, topic: c.topic || c.name, score: sum, maxScore: max, pct: pct, failedItems: failed, note: note, answers: answers })
           .then(function () { toast('บันทึกผล ' + c.name + ' ของ ' + firstName(who.name) + ' แล้ว'); go(isAm ? '#/history/' + code : '#/bm/history'); })
           .catch(function (e) { st.saving = false; draw(); toast('บันทึกไม่สำเร็จ: ' + e.message); });
