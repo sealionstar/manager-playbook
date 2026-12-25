@@ -895,7 +895,7 @@
 
   /* ---------------- BM · หน้าแรก ---------------- */
   var BM_TOOLS = [
-    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · PIA Mac / iPad / iPhone / Watch / AirPods · Demo Watch'],
+    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · PIA Mac / iPad / iPhone / Watch / AirPods'],
     ['demo', 'Demo Product', 'เฉพาะ PIA · Mac iPad Pencil Watch'],
     ['roleplay', 'Role-play', 'สุ่มโจทย์ตามอุปกรณ์ · จับเวลา 10 นาที'],
     ['history', 'ประวัติการฝึกทีม', 'ใครฝึกเรื่องอะไรไปแล้วบ้าง'],
@@ -948,7 +948,8 @@
   function viewBmScore(preId, branchCode) {
     var u = user(), items = C.scoreItems || [], code = branchCode || u.branch, isAm = u.role === 'ASM';
     var rp = store('mp_rp'); store('mp_rp', null);
-    var CATS = C.scoreCats || [{ id: 'sale', name: 'การขายหน้าร้าน' }];
+    var ALLCATS = C.scoreCats || [{ id: 'sale', name: 'การขายหน้าร้าน' }];
+    var CATS = ALLCATS.filter(function (c) { return !c.hidden; });
     var st = { team: null, staffId: preId || (rp && rp.staffId) || '', cat: 'sale', marks: {}, nums: {}, sel: {}, other: {}, guide: {}, note: '', topic: rp ? 'Role-play · ' + rp.who : '', saving: false, hist: [] };
     // หมวดให้คะแนน 1–5 (เช่น ความรู้ Mac) · รายการข้อแบบแบน
     function isTopic(c, t) { return !!t && (t === c.topic || (c.alias || []).indexOf(t) >= 0); }
@@ -972,7 +973,7 @@
       var p = 0, f = 0; items.forEach(function (t, i) { if (st.marks[i] === 'pass') p++; else if (st.marks[i] === 'fail') f++; });
       var all = p + f === items.length, pct = p + f ? Math.round(p / (p + f) * 100) : null;
       var grade = !all ? 'ให้คะแนนให้ครบ ' + items.length + ' ข้อ' : pct === 100 ? 'เกรด A · พร้อมขายจริง' : pct >= 80 ? 'เกรด B · ใกล้แล้ว' : pct >= 60 ? 'เกรด C · ฝึกซ้ำสัปดาห์นี้' : 'เกรด D · โค้ชตัวต่อตัว';
-      var prev = who ? st.hist.filter(function (l) { return l.staff_id === who.id && !CATS.some(function (c) { return isTopic(c, l.topic); }); }).slice(0, 3) : [];
+      var prev = who ? st.hist.filter(function (l) { return l.staff_id === who.id && !ALLCATS.some(function (c) { return isTopic(c, l.topic); }); }).slice(0, 3) : [];
       var html =
         '<div class="field"><label for="emp">พนักงาน</label>' + staffSelect('emp', st.team, st.staffId) + '</div>' + catTabs() +
         (st.topic ? '<div class="row" style="margin-top:8px"><span class="chip blue">' + esc(st.topic) + '</span></div>' : '') +
@@ -2023,7 +2024,7 @@
                 (fails.length ? '<div class="tiny bad" style="margin-top:4px">ต้องฝึกต่อ: ' + fails.map(esc).join(' · ') + '</div>' : '') +
                 (l.note ? '<div class="tiny muted" style="margin-top:2px">โน้ต: ' + esc(l.note) + '</div>' : '') + '</div>';
             }).join('') : '<p class="small muted" style="margin:4px 0">ยังไม่มีบันทึกการฝึกในช่วงนี้</p>') +
-              ('<div class="row" style="gap:8px;margin-top:8px"><a class="btn ghost small" href="' + (isAm ? '#/am/roleplay' : '#/bm/roleplay') + '">Role-play</a>' + '<a class="btn ghost small" href="' + (isAm ? '#/am/score/' + esc(st.code) + '/' + esc(x.m.id) : '#/bm/score/' + esc(x.m.id)) + '">ประเมินพนักงาน (ขาย · PIA · Demo Watch)</a></div>') + '</td></tr>';
+              ('<div class="row" style="gap:8px;margin-top:8px"><a class="btn ghost small" href="' + (isAm ? '#/am/roleplay' : '#/bm/roleplay') + '">Role-play</a>' + '<a class="btn ghost small" href="' + (isAm ? '#/am/score/' + esc(st.code) + '/' + esc(x.m.id) : '#/bm/score/' + esc(x.m.id)) + '">ประเมินพนักงาน (ขาย · PIA)</a></div>') + '</td></tr>';
           }
           return tr;
         }).join('') + '</tbody></table></div>' +
