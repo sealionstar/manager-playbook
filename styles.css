@@ -292,3 +292,8 @@ details > summary::before { content: '▸ '; } details[open] > summary::before {
 .ck label { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 14px; }
 .ck label.on { border-color: var(--blue); background: var(--blue-soft); color: var(--blue-text); font-weight: 600; }
 .ck input[type=checkbox] { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--blue); }
+
+/* ปุ่มแนวทางการแนะนำ (PIA) */
+.guide-btn { margin-top: 8px; background: none; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--blue-text); cursor: pointer; min-height: 32px; font-family: inherit; }
+.guide { margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: var(--blue-soft); color: var(--blue-text); font-size: 13px; line-height: 1.6; }
+.guide[hidden] { display: none; }
