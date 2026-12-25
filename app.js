@@ -962,7 +962,7 @@
       .catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดรายชื่อไม่ได้: ' + esc(e.message) + '</div>'; });
 
     function catTabs() {
-      return CATS.length < 2 ? '' : '<div class="field" style="margin-top:12px"><label>หมวดที่ประเมิน</label><div class="seg" style="margin-top:6px;flex-wrap:wrap;overflow:visible">' + CATS.map(function (c) {
+      return CATS.length < 2 ? '' : '<div class="field" style="margin-top:12px"><label>หมวดที่ประเมิน</label><div class="seg cat-tabs" style="margin-top:6px">' + CATS.map(function (c) {
         return '<button class="choice' + (st.cat === c.id ? ' on' : '') + '" data-cat="' + c.id + '" aria-pressed="' + (st.cat === c.id) + '">' + esc(c.name) + '</button>';
       }).join('') + '</div>' + (catOf(st.cat).sub ? '<p class="tiny muted" style="margin:6px 4px 0">' + esc(catOf(st.cat).sub) + '</p>' : '') + '</div>';
     }
