@@ -1531,6 +1531,44 @@
   // แก้ไขผลประเมินได้เฉพาะ ASM และเฉพาะเดือนปัจจุบัน
   // หมวดที่ AM ใส่ตัวเลข % เอง (เช่น ยอดขายและ KPI)
   function numVal(v) { var n = parseFloat(String(v == null ? '' : v).replace('%', '')); return isNaN(n) ? null : n; }
+
+  /* ---------- อ่าน PDF "สรุปก่อนเข้าสาขา" จาก Sealions Dashboard ---------- */
+  var PDFJS_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  function loadPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (loadPdfJs._p) return loadPdfJs._p;
+    loadPdfJs._p = new Promise(function (ok, no) {
+      var sc = document.createElement('script'); sc.src = PDFJS_URL;
+      sc.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_URL.replace('pdf.min.js', 'pdf.worker.min.js'); ok(window.pdfjsLib); };
+      sc.onerror = function () { loadPdfJs._p = null; no(new Error('โหลดตัวอ่าน PDF ไม่ได้ · เช็กอินเทอร์เน็ตแล้วลองใหม่')); };
+      document.head.appendChild(sc);
+    });
+    return loadPdfJs._p;
+  }
+  function pdfText(file) {
+    return loadPdfJs().then(function (lib) {
+      return file.arrayBuffer().then(function (buf) { return lib.getDocument({ data: new Uint8Array(buf) }).promise; });
+    }).then(function (doc) {
+      var n = Math.min(doc.numPages, 4), jobs = [];
+      for (var p = 1; p <= n; p++) jobs.push(doc.getPage(p).then(function (pg) { return pg.getTextContent(); }).then(function (tc) { return tc.items.map(function (i) { return i.str + (i.hasEOL ? '\n' : ' '); }).join(''); }));
+      return Promise.all(jobs).then(function (pages) { return pages.join('\n'); });
+    });
+  }
+  function parseSealions(text) {
+    var t = String(text || '').replace(/\u00a0/g, ' ');
+    var r = { code: '', bname: '', ach: null, asOf: '', rows: [], focus: null };
+    var m = t.match(/\[(\d{2,5})\]\s*([A-Za-z0-9][A-Za-z0-9 .()&-]*)/); if (m) { r.code = m[1]; r.bname = m[2].trim(); }
+    m = t.match(/Ach\s*([\d.]+)\s*%/); if (m) r.ach = Number(m[1]);
+    m = t.match(/(\d{1,2}\/\d{2})\s*\(/); if (m) r.asOf = m[1];
+    var re = /([A-Za-z][A-Za-z+()]*(?: [A-Za-z][A-Za-z+()]*){0,2}) +([\d,]+) *\/ *([\d,]+) +([\d.]+)% +([\d.]+)%/g, seen = {};
+    while ((m = re.exec(t))) {
+      var nm = m[1].trim(), att = Number(m[4]), tgt = Number(m[5]);
+      if (seen[nm] || !tgt) continue; seen[nm] = 1;
+      r.rows.push({ name: nm, att: att, tgt: tgt, ach: Math.round(att / tgt * 1000) / 10 });
+    }
+    if (r.rows.length) r.focus = Math.round(r.rows.reduce(function (a, x) { return a + x.ach; }, 0) / r.rows.length * 10) / 10;
+    return r;
+  }
   function inputPts(inp, v) { return v == null ? 0 : round1(inp.w * Math.max(0, Math.min(v, 100)) / 100); }
   function canEdit(monthK) { var u = user(); return !!u && u.role === 'ASM' && monthK === monthKey(new Date()); }
   // คะแนนเต็มส่วน A ของผลประเมินแต่ละครั้ง (เก็บไว้ใน sections_json · ผลเก่าก่อนปรับน้ำหนัก = 35)
@@ -1557,7 +1595,7 @@
     var u = user(), SECS = C.bmEvalSections || [];
     var ed = editId ? { id: editId, loaded: false, err: '', e: null, photoN: 0 } : null;
     var TABS = [{ id: 'auto', name: 'อัตโนมัติ' }].concat(SECS).concat([{ id: 'sum', name: 'สรุป' }]);
-    var st = { branch: '', bmId: '', mgrs: null, data: null, prev: null, tab: 0, marks: {}, notes: {}, nums: {}, caseQ: '', plan: '', agree: '', note: '', sk: { url: '', strokes: [] }, ph: { list: [], busy: 0 }, saving: false, period: monthKey(new Date()), loadErr: '' };
+    var st = { branch: '', bmId: '', mgrs: null, data: null, prev: null, tab: 0, marks: {}, notes: {}, nums: {}, caseQ: '', plan: '', agree: '', note: '', sk: { url: '', strokes: [] }, ph: { list: [], busy: 0 }, saving: false, period: monthKey(new Date()), loadErr: '', pdf: null };
 
     function load() {
       st.mgrs = null; st.data = null; st.prev = null; st.loadErr = ''; draw();
@@ -1653,6 +1691,22 @@
               '<span class="tiny muted">ครั้งหน้าระบบจะดึงแผนนี้มาให้เช็กในข้อ "ติดตามผลและปรับแผน"</span></div></div>';
           }
           html += '<p class="small muted" style="margin:12px 4px 8px">' + esc(tab.name) + ' · ' + tab.w + ' คะแนน · ' + (tab.inputs ? 'ใส่ตัวเลข % · คะแนน = น้ำหนัก × %Ach (เต็มที่ 100%)' : 'ติ๊กผ่าน / ไม่ผ่าน') + '</p>';
+          if (tab.inputs) {
+            var P = st.pdf;
+            html += '<div class="card" style="margin-top:12px"><b>ดึงยอดจาก PDF · Sealions Dashboard</b>' +
+              '<div class="small muted" style="margin-top:2px">หน้า "สรุปก่อนเข้าสาขา" ที่บันทึกเป็น PDF · ระบบจะใส่ %Ach ยอดขาย และค่าเฉลี่ย %Ach ของ Special Focus ให้ (แก้ตัวเลขเองได้)</div>' +
+              '<label class="btn ghost" style="margin-top:10px;cursor:pointer">' + (P && P.busy ? 'กำลังอ่านไฟล์…' : 'อัปโหลดไฟล์ PDF') + '<input type="file" id="pdfUp" accept="application/pdf,.pdf" hidden></label>';
+            if (P && P.err) html += '<div class="alert" style="margin-top:10px">' + esc(P.err) + '</div>';
+            if (P && P.r) {
+              var R = P.r, mismatch = R.code && R.code !== String(st.branch);
+              html += '<div class="small" style="margin-top:10px">' + esc(P.name) + (R.code ? ' · สาขา ' + esc(R.code) + ' ' + esc(R.bname) : '') + (R.asOf ? ' · ข้อมูลถึงวันที่ ' + esc(R.asOf) : '') + '</div>' +
+                (mismatch ? '<div class="alert" style="margin-top:8px">ไฟล์นี้เป็นของสาขา ' + esc(R.code) + ' แต่กำลังประเมินสาขา ' + esc(st.branch) + ' · หนูยังไม่ได้ใส่ตัวเลข เช็กไฟล์อีกครั้ง</div>' : '') +
+                (R.rows.length ? '<table class="small" style="width:100%;border-collapse:collapse;margin-top:8px"><tr class="muted"><td>Special Focus</td><td style="text-align:right">%ATT</td><td style="text-align:right">เป้า</td><td style="text-align:right">%Ach</td></tr>' +
+                  R.rows.map(function (x) { return '<tr style="border-top:1px solid var(--line)"><td>' + esc(x.name) + '</td><td style="text-align:right">' + x.att + '%</td><td style="text-align:right">' + x.tgt + '%</td><td style="text-align:right;font-weight:600" class="' + (x.ach >= 100 ? 'good' : 'bad') + '">' + x.ach + '%</td></tr>'; }).join('') +
+                  '<tr style="border-top:1px solid var(--line)"><td colspan="3"><b>เฉลี่ย ' + R.rows.length + ' รายการ</b></td><td style="text-align:right"><b>' + R.focus + '%</b></td></tr></table>' : '');
+            }
+            html += '</div>';
+          }
           (tab.inputs || []).forEach(function (inp) {
             var k = tab.id + '-' + inp.k, v = numVal(st.nums[k]);
             html += '<div class="item ' + (v == null ? '' : v >= 100 ? 'pass' : 'fail') + '"><div class="row between" style="align-items:flex-start;gap:10px"><div style="flex:1"><b>' + esc(inp.name) + '</b><div class="small muted">' + esc(inp.how) + '</div></div>' +
@@ -1691,6 +1745,23 @@
         el.onclick = function () { var k = el.getAttribute('data-mark'), v = el.getAttribute('data-v'); st.marks[k] = st.marks[k] === v ? undefined : v; var y = window.scrollY; draw(); window.scrollTo(0, y); };
       });
       app.querySelectorAll('[data-note]').forEach(function (el) { el.oninput = function () { st.notes[el.getAttribute('data-note')] = el.value; }; });
+      var pu = $('#pdfUp');
+      if (pu) pu.onchange = function () {
+        var f = pu.files && pu.files[0]; if (!f) return;
+        st.pdf = { name: f.name, busy: true }; var y = window.scrollY; draw(); window.scrollTo(0, y);
+        pdfText(f).then(function (txt) {
+          var R = parseSealions(txt);
+          if (R.ach == null && !R.rows.length) throw new Error('ไม่เจอตัวเลขยอดขายในไฟล์นี้ · ใช้ PDF หน้า "สรุปก่อนเข้าสาขา" จาก Sealions Dashboard');
+          st.pdf = { name: f.name, r: R };
+          var sec = SECS.filter(function (s) { return s.inputs; })[0];
+          if (sec && !(R.code && R.code !== String(st.branch))) {
+            var src = 'จาก PDF Sealions' + (R.asOf ? ' · ข้อมูลถึงวันที่ ' + R.asOf : '');
+            if (R.ach != null) { st.nums[sec.id + '-ach'] = String(R.ach); st.notes[sec.id + '-ach'] = src; }
+            if (R.focus != null) { st.nums[sec.id + '-focus'] = String(R.focus); st.notes[sec.id + '-focus'] = src + ' · เฉลี่ย ' + R.rows.length + ' รายการ'; }
+            toast('ใส่ตัวเลขจาก PDF แล้ว');
+          }
+        }).catch(function (e) { st.pdf = { name: f.name, err: e.message }; }).then(function () { var y2 = window.scrollY; draw(); window.scrollTo(0, y2); });
+      };
       app.querySelectorAll('[data-num]').forEach(function (el) {
         var k = el.getAttribute('data-num'), sid = k.split('-')[0], key = k.slice(sid.length + 1);
         var inp = (SECS.filter(function (s) { return s.id === sid; })[0].inputs || []).filter(function (x) { return x.k === key; })[0];
