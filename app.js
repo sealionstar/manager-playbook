@@ -895,7 +895,7 @@
 
   /* ---------------- BM · หน้าแรก ---------------- */
   var BM_TOOLS = [
-    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · PIA Mac · PIA Apple Watch · Demo Apple Watch'],
+    ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · PIA Mac / iPad / iPhone / Watch / AirPods · Demo Watch'],
     ['demo', 'Demo Product', 'เฉพาะ PIA · Mac iPad Pencil Watch'],
     ['roleplay', 'Role-play', 'สุ่มโจทย์ตามอุปกรณ์ · จับเวลา 10 นาที'],
     ['history', 'ประวัติการฝึกทีม', 'ใครฝึกเรื่องอะไรไปแล้วบ้าง'],
@@ -949,11 +949,11 @@
     var u = user(), items = C.scoreItems || [], code = branchCode || u.branch, isAm = u.role === 'ASM';
     var rp = store('mp_rp'); store('mp_rp', null);
     var CATS = C.scoreCats || [{ id: 'sale', name: 'การขายหน้าร้าน' }];
-    var st = { team: null, staffId: preId || (rp && rp.staffId) || '', cat: 'sale', marks: {}, nums: {}, sel: {}, other: {}, note: '', topic: rp ? 'Role-play · ' + rp.who : '', saving: false, hist: [] };
+    var st = { team: null, staffId: preId || (rp && rp.staffId) || '', cat: 'sale', marks: {}, nums: {}, sel: {}, other: {}, guide: {}, note: '', topic: rp ? 'Role-play · ' + rp.who : '', saving: false, hist: [] };
     // หมวดให้คะแนน 1–5 (เช่น ความรู้ Mac) · รายการข้อแบบแบน
     function isTopic(c, t) { return !!t && (t === c.topic || (c.alias || []).indexOf(t) >= 0); }
     function catOf(id) { return CATS.filter(function (c) { return c.id === id; })[0] || CATS[0]; }
-    function flat(c) { var out = []; (c.groups || []).forEach(function (g, gi) { g.items.forEach(function (it, ii) { out.push({ k: gi + '-' + ii, t: it.t, g: g.name }); }); }); return out; }
+    function flat(c) { var out = []; (c.groups || []).forEach(function (g, gi) { g.items.forEach(function (it, ii) { out.push({ k: gi + '-' + ii, t: it.t, g: g.name, w: it.w || 0 }); }); }); return out; }
     app.innerHTML = '<div class="wrap">' + header('สาขา ' + code + ' · ' + (isAm ? 'ASM' : u.name), 'ประเมินพนักงาน', true) + '<div id="body">' + loading() + '</div></div>';
     wireHeader();
     Promise.all([loadTeam(code), api({ action: 'logs', branch: code, type: 'score', limit: 300 }).catch(function () { return { logs: [] }; })])
@@ -1060,9 +1060,10 @@
     }
     // หมวดให้คะแนน 1–5
     function drawScale() {
-      var c = catOf(st.cat), F = flat(c), max = F.length * c.scale;
+      var c = catOf(st.cat), F = flat(c), max = c.weighted ? 100 : F.length * c.scale;
       var who = st.team.filter(function (m) { return m.id === st.staffId; })[0];
-      var done = F.filter(function (x) { return st.nums[x.k]; }).length, sum = F.reduce(function (t, x) { return t + (st.nums[x.k] || 0); }, 0);
+      var ptsOf = function (x) { var v = st.nums[x.k] || 0; return c.weighted ? x.w * v / c.scale : v; };
+      var done = F.filter(function (x) { return st.nums[x.k]; }).length, sum = Math.round(F.reduce(function (t, x) { return t + ptsOf(x); }, 0) * 10) / 10;
       var all = done === F.length, pct = done ? Math.round(sum / max * 100) : null;
       var grade = !all ? 'ให้คะแนนให้ครบ ' + F.length + ' ข้อ' : pct >= 90 ? 'เกรด A · พร้อมขายจริง' : pct >= 80 ? 'เกรด B · ใกล้แล้ว' : pct >= 60 ? 'เกรด C · ฝึกซ้ำสัปดาห์นี้' : 'เกรด D · ต้องโค้ชใหม่';
       var prev = who ? st.hist.filter(function (l) { return l.staff_id === who.id && isTopic(c, l.topic); }).slice(0, 3) : [];
@@ -1071,11 +1072,14 @@
         (prev.length ? '<p class="small muted" style="margin:8px 4px 0">' + esc(c.name) + ' ครั้งก่อน: ' + prev.map(function (l) { return fmtDate(l.saved_at).split(' ').slice(0, 2).join(' ') + ' <b class="' + pctColor(l.pct) + '">' + l.pct + '%</b>'; }).join(' · ') + '</p>' : '');
       var n = 0;
       (c.groups || []).forEach(function (g, gi) {
-        html += '<div class="row between" style="margin:18px 4px 6px"><h2 class="h2">' + esc(g.name) + '</h2><span class="small muted">' + g.items.reduce(function (t, it, ii) { return t + (st.nums[gi + '-' + ii] || 0); }, 0) + '/' + g.items.length * c.scale + '</span></div>';
+        var gPts = g.items.reduce(function (t, it, ii) { var v = st.nums[gi + '-' + ii] || 0; return t + (c.weighted ? (it.w || 0) * v / c.scale : v); }, 0);
+        var gMax = c.weighted ? g.items.reduce(function (t, it) { return t + (it.w || 0); }, 0) : g.items.length * c.scale;
+        html += '<div class="row between" style="margin:18px 4px 6px"><h2 class="h2">' + esc(g.name) + '</h2><span class="small muted">' + (Math.round(gPts * 10) / 10) + '/' + gMax + '</span></div>';
         if (g.rubric) html += '<details class="small muted" style="margin:0 4px 8px"><summary style="cursor:pointer;color:var(--blue-text)">เกณฑ์ให้คะแนน 1–5</summary><ol style="margin:6px 0 0;padding-left:20px">' + g.rubric.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ol></details>';
         g.items.forEach(function (it, ii) {
           var k = gi + '-' + ii, v = st.nums[k]; n++;
-          html += '<div class="item ' + (v ? (v >= 4 ? 'pass' : v <= 2 ? 'fail' : '') : '') + '"><div class="q"><span class="n">' + n + '</span><span>' + esc(it.t) + (it.hint ? '<span class="small muted" style="display:block">' + esc(it.hint) + '</span>' : '') + '</span></div>' +
+          html += '<div class="item ' + (v ? (v >= 4 ? 'pass' : v <= 2 ? 'fail' : '') : '') + '"><div class="q"><span class="n">' + n + '</span><span>' + esc(it.t) + (it.hint ? '<span class="small muted" style="display:block">' + esc(it.hint) + '</span>' : '') + (it.w ? '<span class="tiny muted" style="display:block;margin-top:2px">น้ำหนัก ' + it.w + '%</span>' : '') + '</span></div>' +
+            (it.guide ? '<button type="button" class="guide-btn" data-guide="' + k + '" aria-expanded="' + (!!st.guide[k]) + '">' + (st.guide[k] ? 'ซ่อนแนวทาง' : 'แนวทางการแนะนำ') + '</button><div class="guide" id="g-' + k + '"' + (st.guide[k] ? '' : ' hidden') + '>' + esc(it.guide) + '</div>' : '') +
             (it.rubric ? '<details class="small muted" style="margin-top:6px"><summary style="cursor:pointer;color:var(--blue-text)">เกณฑ์ให้คะแนนข้อนี้</summary><ol style="margin:6px 0 0;padding-left:20px">' + it.rubric.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ol></details>' : '') +
             '<div class="sc5" role="group" aria-label="คะแนน 1 ถึง 5">' + [1, 2, 3, 4, 5].map(function (x) { return '<button data-k="' + k + '" data-n="' + x + '" class="' + (v === x ? 'on' : '') + '" aria-pressed="' + (v === x) + '">' + x + '</button>'; }).join('') + '</div></div>';
         });
@@ -1094,6 +1098,9 @@
       wireCommon();
       app.querySelectorAll('[data-k]').forEach(function (el) {
         el.onclick = function () { var k = el.getAttribute('data-k'), x = Number(el.getAttribute('data-n')); st.nums[k] = st.nums[k] === x ? 0 : x; var y = window.scrollY; draw(); window.scrollTo(0, y); };
+      });
+      app.querySelectorAll('[data-guide]').forEach(function (el) {
+        el.onclick = function () { var k = el.getAttribute('data-guide'), on = !st.guide[k]; st.guide[k] = on; var box = document.getElementById('g-' + k); if (box) box.hidden = !on; el.textContent = on ? 'ซ่อนแนวทาง' : 'แนวทางการแนะนำ'; el.setAttribute('aria-expanded', on); };
       });
       app.querySelectorAll('[data-learn]').forEach(function (el) {
         el.onchange = function () { st.sel.learn = st.sel.learn || {}; st.sel.learn[el.getAttribute('data-learn')] = el.checked; el.parentNode.className = el.checked ? 'on' : ''; };
