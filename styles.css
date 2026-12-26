@@ -358,3 +358,38 @@ body.has-tabbar .wrap { padding-bottom: calc(110px + var(--safe-bottom)); }
 .tline > div:last-child { padding-bottom: 0; }
 .tline > div::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
 .chip.green { background: #E2F2E8; color: #17663A; }
+
+/* ---------- Redesign รอบ 3 · Follow-up · Timeline · รายงาน Skill / Coaching / Level Up ---------- */
+.fu-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.fu-stats.four { grid-template-columns: repeat(4, 1fr); margin-top: 0; }
+.fu-stats > div { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: var(--bg); border-radius: 10px; padding: 8px 10px; min-width: 0; }
+.fu-stats.four > div { align-items: center; text-align: center; padding: 8px 4px; }
+.fu-stats b { font-size: 20px; line-height: 1.2; }
+.fu-agree { margin-top: 10px; background: var(--blue-soft); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+.fu-since { margin-top: 10px; padding-top: 8px; border-top: 1px solid #ECEEF1; }
+.tline > div.k-bm::before, .kd.k-bm { background: var(--ink); }
+.tline > div.k-store::before, .kd.k-store { background: #E3A21A; }
+.tline > div.k-coach::before, .kd.k-coach { background: #2E9D5B; }
+.tline > div.k-asm::before, .kd.k-asm { background: var(--blue); }
+.kd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 4px 0 8px; vertical-align: middle; }
+.kd:first-child { margin-left: 0; }
+.seg.rep-tabs { flex-wrap: nowrap; gap: 4px; }
+.seg.rep-tabs .choice { flex: 1 0 auto; min-width: 0; min-height: 40px; padding: 4px 10px; white-space: nowrap; }
+.hm-tbl { min-width: 0; }
+.hm-tbl { font-size: 12px; }
+.hm-tbl th, .hm-tbl td { padding: 9px 4px; }
+.hm-tbl th:first-child, .hm-tbl td:first-child { padding-left: 10px; }
+.hm-tbl td:first-child { white-space: nowrap; max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.hm-tbl td.hm { min-width: 32px; }
+.hm-tbl td.hm { font-weight: 700; color: #9AA0AA; }
+.hm-tbl td.hm.g { background: #E2F2E8; color: #17663A; }
+.hm-tbl td.hm.y { background: #FDF1D6; color: #8A5A00; }
+.hm-tbl td.hm.r { background: #FCE4D8; color: #A8401A; }
+.mbars { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.mbars > div { display: grid; grid-template-columns: 70px 1fr 34px; align-items: center; gap: 8px; text-align: right; }
+.mbars > div > :first-child { text-align: left; }
+.mbar { height: 10px; border-radius: 5px; background: #EEF0F3; overflow: hidden; }
+.mbar i { display: block; height: 100%; background: var(--blue); border-radius: 5px; }
+.lvbar { display: flex; height: 20px; border-radius: 6px; overflow: hidden; gap: 2px; min-width: 0; }
+.lvbar i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 700; color: #fff; min-width: 16px; }
+.lvbar i.l4 { background: #1747A8; } .lvbar i.l3 { background: #2E9D5B; } .lvbar i.l2 { background: #E3A21A; } .lvbar i.l1 { background: #D9561E; }
