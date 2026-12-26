@@ -130,14 +130,51 @@
   var timers = [];
   function clearTimers() { timers.forEach(clearInterval); timers = []; }
 
+  /* ---------------- แถบเมนูล่างจอ (หน้าแรก · สาขา · + ประเมิน · ทีม · รายงาน) ---------------- */
+  var ICON_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  var TAB_ICON = {
+    home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>',
+    branch: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5 5.5 5h13L20 9.5"/><path d="M4 9.5h16v1.2a2.6 2.6 0 0 1-5.3 0 2.6 2.6 0 0 1-5.4 0 2.6 2.6 0 0 1-5.3 0z"/><path d="M5.5 13v6.5h13V13"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    team: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9.5" r="2.5"/><path d="M15.8 14.2c2.4.1 4.1 1.7 4.7 4.8"/></svg>',
+    report: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>'
+  };
+  function tabsFor(u) {
+    if (u.role === 'ASM') return [['home', '#/', 'หน้าแรก'], ['branch', '#/branches', 'สาขา'], ['plus', '#/eval', 'ประเมิน'], ['team', '#/history', 'ทีม'], ['report', '#/results', 'รายงาน']];
+    return [['home', '#/', 'หน้าแรก'], ['branch', '#/branch/' + u.branch, 'สาขา'], ['plus', '#/eval', 'ประเมิน'], ['team', '#/bm/history', 'ทีม']];
+  }
+  function activeTab(parts, u) {
+    var p = parts[0];
+    if (p === '') return 'home';
+    if (p === 'branches' || (p === 'branch' && parts[1])) return 'branch';
+    if (p === 'eval') return 'plus';
+    if (p === 'history' || (p === 'bm' && parts[1] === 'history')) return 'team';
+    if (p === 'results' && u.role === 'ASM') return 'report';
+    return '';
+  }
+  function updateTabbar(parts, u) {
+    var el = document.getElementById('tabbar');
+    if (!el) { el = document.createElement('nav'); el.id = 'tabbar'; el.className = 'tabbar'; el.setAttribute('aria-label', 'เมนูหลัก'); document.body.appendChild(el); }
+    var on = u ? activeTab(parts, u) : '';
+    if (!on) { el.hidden = true; el.innerHTML = ''; document.body.classList.remove('has-tabbar'); return; }
+    var tabs = tabsFor(u);
+    el.hidden = false; document.body.classList.add('has-tabbar');
+    el.innerHTML = '<div class="inner" style="grid-template-columns:repeat(' + tabs.length + ',1fr)">' + tabs.map(function (t) {
+      return '<a href="' + t[1] + '" class="' + (t[0] === 'plus' ? 'plus' : '') + (t[0] === on ? ' on' : '') + '"' + (t[0] === on ? ' aria-current="page"' : '') + '>' + TAB_ICON[t[0]] + '<span>' + t[2] + '</span></a>';
+    }).join('') + '</div>';
+  }
+
   function render() {
     clearTimers();
     window.scrollTo(0, 0);
-    if (!apiUrl()) return viewSetup();
+    if (!apiUrl()) { updateTabbar([], null); return viewSetup(); }
     var u = user();
     var h = location.hash.replace(/^#\/?/, '');
     var parts = h.split('/');
+    updateTabbar(parts, u);
     if (!u) return viewLogin();
+    if (parts[0] === 'eval') return viewEvalMenu();
+    if (parts[0] === 'branches' && u.role === 'ASM') return viewBranchList();
     if (parts[0] === 'audit' && parts[1] === 'new' && u.role === 'ASM') return viewAuditForm();
     if (parts[0] === 'audit' && parts[1] === 'edit' && parts[2] && u.role === 'ASM') return viewAuditForm(parts[2]);
     if (parts[0] === 'audit' && parts[1]) return viewAuditDetail(parts[1]);
@@ -368,14 +405,11 @@
   }
 
   /* ---------------- AM home ---------------- */
-  function viewAmHome() {
+  function viewBranchList() {
     var u = user();
-    app.innerHTML = '<div class="wrap">' + header('ASM · ' + u.branchName, 'สวัสดี คุณ' + u.name.split(' ')[0]) +
-      '<div class="grid2"><button class="btn" id="start">เริ่มประเมินหน้าร้าน</button><a class="btn dark" href="#/bmeval/new">ประเมิน BM</a></div>' +
-      '<div class="grid2" style="margin-top:10px"><a class="btn ghost" href="#/results">รายงาน Store · Staff · BM</a><a class="btn ghost" href="#/history">การฝึกของ BM</a></div>' +
-      '<div id="body" style="margin-top:14px">' + loading() + '</div></div>';
+    app.innerHTML = '<div class="wrap">' + header('ASM · ' + u.branchName, 'สาขาทั้งหมด') +
+      '<div id="body">' + loading() + '</div></div>';
     wireHeader();
-    $('#start').onclick = function () { go('#/audit/new'); };
     var month = 'all'; // ผลล่าสุดของแต่ละสาขา ไม่แยกเดือน
     loadZone().then(function (d) {
       var rows = zoneStatus(d.audits, d.evals, month);
@@ -395,6 +429,95 @@
             partCell(r, 'store') + partCell(r, 'staff') + partCell(r, 'bm') + '</a>';
         }).join('') + '</div>' + tlLegend();
     }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
+  }
+
+  // งานที่ต้องทำ (ระบบคิดจากผลประเมิน) · ติ๊กแล้วจำไว้ในเครื่องเฉพาะเดือนนี้
+  function amTodos(d, rows) {
+    var mk = monthKey(new Date()), out = [];
+    rows.filter(function (r) { return r.reds; }).slice(0, 2).forEach(function (r) {
+      var red = PARTS.filter(function (p) { return r[p[0]].lv === 'r'; }).map(function (p) { return p[1]; });
+      var f = (r.staff.fails[0] || r.store.fails[0] || (r.bm.weak[0] ? { t: r.bm.weak[0].name } : null));
+      out.push({ id: 'red-' + r.b.code, href: '#/branch/' + r.b.code, t: 'เยี่ยมสาขา ' + r.b.code, s: red.join(' · ') + ' แดง', sub: f ? 'ไม่ผ่าน: ' + (f.t.length > 60 ? f.t.slice(0, 58) + '…' : f.t) : '' });
+    });
+    var evM = {}; d.evals.forEach(function (e) { if (String(e.period) === mk) evM[e.branch_code] = 1; });
+    var noEval = BRANCHES.filter(function (b) { return !evM[b.code]; }).map(function (b) { return b.code; });
+    if (noEval.length) out.push({ id: 'bm-' + mk, href: '#/bmeval/new', t: 'ประเมิน BM ' + noEval.length + ' สาขา', s: 'ยังไม่ประเมินเดือนนี้', sub: noEval.slice(0, 8).join(' ') + (noEval.length > 8 ? ' …' : '') });
+    var seen = {}, prevMk = monthKey(new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1));
+    d.evals.forEach(function (e) {
+      if (seen[e.branch_code]) return; seen[e.branch_code] = 1;
+      var pk = String(e.period);
+      if ((pk === mk || pk === prevMk) && String(e.agreements || '').trim() && out.filter(function (x) { return x.fu; }).length < 2)
+        out.push({ id: 'fu-' + e.eval_id, fu: 1, href: '#/bmeval/' + e.eval_id, t: 'Follow-up BM ' + e.branch_code, s: 'ข้อตกลง ' + shortDay(e.saved_at), sub: String(e.agreements).replace(/\s+/g, ' ').slice(0, 70) });
+    });
+    var visited = {}; d.audits.forEach(function (a) { if (monthKey(a.saved_at) === mk) visited[a.branch_code] = 1; });
+    var notV = BRANCHES.filter(function (b) { return !visited[b.code]; }).map(function (b) { return b.code; });
+    if (notV.length) out.push({ id: 'visit-' + mk, href: '#/audit/new', t: notV.length + ' สาขายังไม่เยี่ยม', s: 'เดือนนี้', sub: notV.slice(0, 8).join(' ') + (notV.length > 8 ? ' …' : '') });
+    return out;
+  }
+  function viewAmHome() {
+    var u = user(), mk = monthKey(new Date()), tdKey = 'mp_todo_' + mk;
+    app.innerHTML = '<div class="wrap">' + header('Manager Playbook · ASM · ' + monthLabel(mk), 'สวัสดี คุณ' + u.name.split(' ')[0]) +
+      '<div id="body">' + loading() + '</div></div>';
+    wireHeader();
+    loadZone().then(function (d) {
+      var rows = zoneStatus(d.audits, d.evals, 'all');
+      var done = store(tdKey) || {};
+      var todos = amTodos(d, rows).sort(function (a, b) { return (done[a.id] ? 1 : 0) - (done[b.id] ? 1 : 0); });
+      var openN = todos.filter(function (t) { return !done[t.id]; }).length;
+      var cnt = function (p) { var c = tlCount(rows, p); return '<b>' + c.g + '·' + c.y + '·' + c.r + '</b>'; };
+      var visitedN = {}; d.audits.forEach(function (a) { if (monthKey(a.saved_at) === mk) visitedN[a.branch_code] = 1; });
+      var dot = function (lv, name) { return '<span class="dot ' + (lv || 'n') + '" title="' + name + ': ' + (TL_NAME[lv] || 'ยังไม่ประเมิน') + '"></span>'; };
+      $('#body').innerHTML =
+        '<div class="row between sec-h"><h2 class="h2">งานที่ต้องทำ</h2><span class="small muted">' + openN + ' เรื่อง</span></div>' +
+        '<div class="card todo-list">' + (todos.length ? todos.map(function (t) {
+          var ok = !!done[t.id];
+          return '<div class="todo' + (ok ? ' done' : '') + '"><button class="cb" data-todo="' + esc(t.id) + '" aria-pressed="' + ok + '" aria-label="ทำแล้ว: ' + esc(t.t) + '">' + (ok ? ICON_CHECK : '') + '</button>' +
+            '<a href="' + t.href + '" class="grow"><b>' + esc(t.t) + '</b> <span class="small">· ' + esc(t.s) + '</span>' + (t.sub ? '<span class="tiny muted" style="display:block">' + esc(t.sub) + '</span>' : '') + '</a></div>';
+        }).join('') : '<p class="small muted" style="margin:4px 0">ไม่มีงานค้าง · ทุกสาขาเรียบร้อย</p>') + '</div>' +
+        '<div class="row between sec-h"><h2 class="h2">ภาพรวมโซน</h2><span class="small muted">เขียว · เหลือง · แดง</span></div>' +
+        '<a class="card zone4" href="#/results"><div><span class="tiny muted">Store</span>' + cnt('store') + '</div><div><span class="tiny muted">Staff</span>' + cnt('staff') + '</div><div><span class="tiny muted">BM</span>' + cnt('bm') + '</div>' +
+        '<div><span class="tiny muted">เยี่ยมเดือนนี้</span><b>' + Object.keys(visitedN).length + '/' + BRANCHES.length + '</b></div></a>' +
+        '<div class="row between sec-h"><h2 class="h2">สาขา · แดงเยอะสุดขึ้นก่อน</h2><a class="small" href="#/branches">ทั้งหมด ›</a></div>' +
+        '<div class="card dot-list">' + rows.slice(0, 6).map(function (r) {
+          return '<a href="#/branch/' + r.b.code + '"><span class="ellipsis grow"><span class="tl-code">' + r.b.code + '</span> ' + shortName(r.b) + '</span>' +
+            '<span class="dots">' + dot(r.store.lv, 'Store') + dot(r.staff.lv, 'Staff') + dot(r.bm.lv, 'BM') + '</span></a>';
+        }).join('') + '</div>' +
+        '<p class="tiny muted" style="margin:6px 4px 0">จุด 3 สี = Store · Staff · BM · สีเทา = ยังไม่ประเมิน</p>';
+      app.querySelectorAll('[data-todo]').forEach(function (el) {
+        el.onclick = function () { var k = el.getAttribute('data-todo'), dn = store(tdKey) || {}; if (dn[k]) delete dn[k]; else dn[k] = 1; store(tdKey, dn); viewAmHome(); };
+      });
+    }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
+  }
+
+  /* ---------------- + ประเมิน · รวมทุกการประเมินไว้ที่เดียว ---------------- */
+  function viewEvalMenu() {
+    var u = user(), isAm = u.role === 'ASM', dr = store('mp_draft');
+    var items = isAm ? [
+      ['#/audit/new', 'blue', 'branch', 'ประเมินหน้าร้าน', 'Store · Merchandise · Staff'],
+      ['#/bmeval/new', 'ink', 'star', 'ประเมิน BM', 'รายเดือน · อัปโหลด PDF ยอดขายได้'],
+      ['staff', 'green', 'team', 'ประเมินพนักงาน', 'ขายหน้าร้าน · PIA 5 อุปกรณ์ · ภาษาอังกฤษ'],
+      ['#/am/roleplay', 'amber', 'play', 'Role-play', 'ฝึกตอบข้อโต้แย้งกับพนักงาน']
+    ] : [
+      ['#/bm/score', 'green', 'team', 'ประเมินพนักงาน', 'ขายหน้าร้าน · PIA 5 อุปกรณ์ · ภาษาอังกฤษ'],
+      ['#/bm/demo', 'blue', 'star', 'Demo Product', 'เฉพาะ PIA · Mac iPad Pencil Watch'],
+      ['#/bm/roleplay', 'amber', 'play', 'Role-play', 'สุ่มโจทย์ตามอุปกรณ์ · จับเวลา 10 นาที'],
+      ['#/bm/objection', 'ink', 'card', 'การ์ดข้อโต้แย้ง', 'ฝึกตอบใน 1 ประโยค'],
+      ['#/bm/democards', 'ink', 'card', 'การ์ดคำถาม Demo', 'คำถามลูกค้าระหว่าง Demo']
+    ];
+    var ic = { branch: TAB_ICON.branch, team: TAB_ICON.team, star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 2.4 5 5.4.7-4 3.8 1 5.4L12 16.4 7.2 19l1-5.4-4-3.8 5.4-.7z"/></svg>', play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>', card: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10h8M8 14h5"/></svg>' };
+    var draftN = dr && dr.branch ? Object.keys(dr.marks || {}).length : 0;
+    app.innerHTML = '<div class="wrap">' + header('ประเมิน', 'วันนี้จะประเมินอะไร') +
+      items.map(function (x) {
+        var body = '<span class="ic ' + x[1] + '">' + ic[x[2]] + '</span><span class="grow"><b>' + esc(x[3]) + '</b><span class="small muted" style="display:block">' + esc(x[4]) + '</span></span>';
+        if (x[0] === 'staff') return '<div class="card big-item">' + body + '</div><div class="field" style="margin:-4px 0 10px"><select id="stBr" class="input" aria-label="เลือกสาขาที่จะประเมินพนักงาน"><option value="">— เลือกสาขาเพื่อประเมินพนักงาน —</option>' +
+          BRANCHES.map(function (b) { return '<option value="' + b.code + '">' + b.code + ' · ' + esc(b.name.replace(/^Studio ?7-?/, '')) + '</option>'; }).join('') + '</select></div>';
+        return '<a class="card big-item" href="' + x[0] + '">' + body + '<span class="muted" aria-hidden="true">›</span></a>';
+      }).join('') +
+      (isAm && draftN ? '<a class="card dark" href="#/audit/new" style="display:block;color:#fff;margin-top:6px"><span class="tiny" style="color:var(--blue-on-dark)">ทางลัด</span><div>ประเมินหน้าร้านต่อจากที่ค้างไว้ · สาขา ' + esc(dr.branch) + ' (ตอบแล้ว ' + draftN + ' ข้อ)</div></a>' : '') +
+      (isAm ? '<a class="btn ghost" href="#/bmeval" style="margin-top:12px">ดูผลประเมิน BM ทั้งหมด</a>' : '') +
+      '</div>';
+    wireHeader();
+    var sb = $('#stBr'); if (sb) sb.onchange = function () { if (sb.value) go('#/am/score/' + sb.value); };
   }
 
   /* ---------------- branch view (AM drill-down + BM home) ---------------- */
