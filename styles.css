@@ -412,3 +412,23 @@ body.has-tabbar .wrap { padding-bottom: calc(110px + var(--safe-bottom)); }
 .bmlv { border: 2px solid var(--blue-soft); }
 .bmlv-line { gap: 10px; margin-top: 10px; padding: 8px 10px; background: var(--bg); border-radius: 10px; }
 .bmlv { margin-bottom: 14px; }
+
+/* ---------- ตรวจสุขภาพทีม (แดง · เหลือง · เขียว รายคน) ---------- */
+.hc-sum .hc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.hc-box { border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
+.hc-box span { font-size: 12px; font-weight: 600; }
+.hc-box b { font-size: 20px; }
+.hc-box.r { background: #FCE4D8; color: #A8401A; } .hc-box.y { background: #FDF1D6; color: #8A5A00; }
+.hc-box.g { background: #E2F2E8; color: #17663A; } .hc-box.n { background: var(--bg); color: #5B6270; }
+.hc-chip { font-size: 12px; font-weight: 700; border-radius: 6px; padding: 2px 8px; }
+.hc-chip.r, .hc-pct.r { background: #FCE4D8; color: #A8401A; } .hc-chip.y, .hc-pct.y { background: #FDF1D6; color: #8A5A00; } .hc-chip.g, .hc-pct.g { background: #E2F2E8; color: #17663A; }
+.hc-pct { flex: none; width: 46px; text-align: center; border-radius: 6px; padding: 2px 0; }
+.hc-h h2 { display: flex; align-items: center; gap: 6px; }
+.hc-h svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hc-h.r h2 { color: #A8401A; } .hc-h.y h2 { color: #8A5A00; } .hc-h.g h2 { color: #17663A; } .hc-h.n h2 { color: #5B6270; }
+.hc-card { background: #fff; border-radius: 0 12px 12px 0; padding: 10px 12px; margin-bottom: 8px; border-left: 4px solid #D5D8DE; }
+.hc-card.r { border-left-color: #D9561E; } .hc-card.y { border-left-color: #E3A21A; } .hc-card.g { border-left-color: #2E9D5B; }
+.hc-btn { width: auto; flex: none; min-height: 32px; padding: 4px 12px; font-size: 13px; }
+.hbar { display: flex; height: 20px; border-radius: 6px; overflow: hidden; gap: 2px; min-width: 0; }
+.hbar i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 700; color: #fff; min-width: 16px; }
+.hbar i.r { background: #D9561E; } .hbar i.y { background: #E3A21A; } .hbar i.g { background: #2E9D5B; }
