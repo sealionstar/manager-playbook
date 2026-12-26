@@ -393,3 +393,17 @@ body.has-tabbar .wrap { padding-bottom: calc(110px + var(--safe-bottom)); }
 .lvbar { display: flex; height: 20px; border-radius: 6px; overflow: hidden; gap: 2px; min-width: 0; }
 .lvbar i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 700; color: #fff; min-width: 16px; }
 .lvbar i.l4 { background: #1747A8; } .lvbar i.l3 { background: #2E9D5B; } .lvbar i.l2 { background: #E3A21A; } .lvbar i.l1 { background: #D9561E; }
+
+/* ---------- ปุ่มเกณฑ์ Level ---------- */
+.lv-help { flex: none; border: 1px solid var(--line-2); background: #fff; color: var(--blue-text); font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 10px; min-height: 28px; cursor: pointer; font-family: inherit; }
+.lv-help:active { background: var(--blue-soft); }
+.lvh-back { position: fixed; inset: 0; z-index: 200; background: rgba(15, 18, 25, .45); display: flex; align-items: flex-end; justify-content: center; padding: 12px; }
+.lvh { background: #fff; border-radius: 16px; padding: 16px; width: 100%; max-width: 480px; max-height: 88vh; overflow-y: auto; box-shadow: 0 10px 40px rgba(0, 0, 0, .2); }
+@media (min-width: 600px) { .lvh-back { align-items: center; } }
+.lvh-tbl > div { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid #ECEEF1; font-size: 14px; }
+.lvh-tbl > div:first-child { border-top: 0; }
+.lvh-tbl > div > b { flex: 1; }
+.lvh-tbl > div > span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+.lvh-note { margin-top: 10px; padding-top: 8px; border-top: 1px solid #ECEEF1; line-height: 1.6; }
+.hm-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 4px 0 8px; vertical-align: middle; }
+.hm-dot.g { background: #2E9D5B; } .hm-dot.y { background: #E3A21A; } .hm-dot.r { background: #D9561E; }
