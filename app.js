@@ -1,4 +1,4 @@
-/* Manager Playbook · v3 (AM + เครื่องมือ BM + ประเมิน BM) */
+/* Sealions Level Up (เดิม Manager Playbook) · v3 (AM + เครื่องมือ BM + ประเมิน BM) */
 (function () {
   'use strict';
 
@@ -225,8 +225,8 @@
     app.innerHTML =
       '<div class="login-hero"><div style="max-width:440px;margin:0 auto">' +
       '<div class="logo">' + ICON.check + '</div>' +
-      '<div style="font-size:30px;font-weight:700;line-height:1.2">Manager Playbook</div>' +
-      '<div style="color:#8FB2FF;font-size:14px;margin-top:4px">คู่มือโค้ช BM และทีมขาย</div></div></div>' +
+      '<div style="font-size:30px;font-weight:700;line-height:1.2">Sealions Level Up</div>' +
+      '<div style="color:#8FB2FF;font-size:14px;margin-top:4px">ทุกคนมี Level ต่อไปเสมอ</div></div></div>' +
       '<div class="login-body"><form class="inner" id="f" novalidate>' +
       '<div class="field"><label for="id">รหัสพนักงาน</label><input id="id" class="input" inputmode="numeric" autocomplete="username" required></div>' +
       '<div class="field"><label for="pw">รหัสผ่าน</label><input id="pw" class="input" type="password" autocomplete="current-password" autocapitalize="characters" required>' +
@@ -896,7 +896,7 @@
     function draw() {
       if (st.view !== 'branch') {
         if (!st.groups) st.groups = zoneGroups(st.logs);
-        $('#body').innerHTML = repSeg(st.view, RV) + repBody(st.view, st.logs, st.groups, false);
+        $('#body').innerHTML = repSeg(st.view, RV) + repBody(st.view, st.logs, st.groups, false) + (st.view === 'level' ? repBmZone(st.evals, st.groups, st.logs) : '');
         wireRep(pickView); return;
       }
       var months = {}; months[monthKey(new Date())] = 1;
@@ -1100,6 +1100,7 @@
       '<div class="small lvh-note"><b>หมวดที่นับ</b> · ' + skillCats().map(function (c) { return esc(skillName(c)); }).join(' · ') + ' <span class="muted">(นับเฉพาะหมวดที่เคยประเมินแล้ว)</span></div>' +
       '<div class="small lvh-note"><b>ตัวอย่าง</b> · การขาย 83, iPhone 88, Apple Watch 58, ภาษาอังกฤษ 55 → เฉลี่ย 71 = <b>Lv2 Developing</b></div>' +
       '<div class="small lvh-note"><span class="chip green">↑ Lv2→3</span> <span class="chip orange">↓ Lv3→2</span> เทียบกับเลเวลเมื่อวันที่ 1 ของเดือน</div>' +
+      '<div class="small lvh-note"><b>Level ของ BM</b> · ผลประเมิน BM จาก ASM <b>60%</b> + ระดับทีม (Skill เฉลี่ย) <b>20%</b> + การโค้ชเดือนนี้ (% คนที่ได้โค้ช) <b>20%</b> แล้วใช้เกณฑ์เดียวกัน</div>' +
       '<div class="small lvh-note"><b>Level Up</b> · หมวดที่ต่ำกว่าเป้าจะขึ้นเป็นสีส้ม (เป้า = 80 หรือเกณฑ์ของเลเวลถัดไป ถ้าสูงกว่า)</div>' +
       '<div class="small lvh-note"><b>สีคะแนนรายหมวด</b> · <span class="hm-dot g"></span>≥ 80 <span class="hm-dot y"></span>60–79 <span class="hm-dot r"></span>&lt; 60</div>' +
       '<button class="btn" data-lvclose style="margin-top:12px">เข้าใจแล้ว</button></div>';
@@ -1217,11 +1218,14 @@
     Promise.all([
       api({ action: 'evals', branch: code, limit: 20 }).catch(function () { return { evals: [] }; }),
       api({ action: 'audits', branch: code, limit: 20 }).catch(function () { return { audits: [] }; }),
-      api({ action: 'logs', branch: code, limit: 600 }).catch(function () { return { logs: [] }; })
+      api({ action: 'logs', branch: code, limit: 3000 }).catch(function () { return { logs: [] }; }),
+      loadTeam(code).catch(function () { return []; })
     ]).then(function (r) {
       var ev = (r[0].evals || []).slice().sort(byDateDesc), au = (r[1].audits || []).slice().sort(byDateDesc);
       var logs = (r[2].logs || []).filter(function (l) { return l.type === 'score' || l.type === 'demo'; }).sort(byDateDesc);
       var e = ev[0], p = ev[1], since = e ? new Date(e.saved_at) : null;
+      var allLogs = r[2].logs || [], tm = (r[3] || []).filter(function (m) { return !e || String(m.id) !== String(e.bm_id); });
+      var bmRes = bmLevelCalc(e, teamLevels(tm, allLogs), allLogs);
       var h = '<div class="row between sec-h" style="margin-top:4px"><h2 class="h2">Follow-up</h2>' + (e ? '<a class="small" href="#/bmeval/' + esc(e.eval_id) + '">ผลประเมิน BM ›</a>' : '') + '</div>';
       if (!e) {
         h += '<div class="card"><b>ยังไม่มีผลประเมิน BM</b><p class="small muted" style="margin:4px 0 0">เมื่อ ASM ประเมิน BM แล้ว ข้อตกลงและยอดขายจะแสดงที่นี่</p>' +
@@ -1233,6 +1237,7 @@
         var auAfter = au.filter(function (a) { return new Date(a.saved_at) > since; })[0];
         h += '<div class="card fu-card">' +
           '<div class="row between"><span class="small muted">' + (e.bm_name ? 'BM ' + esc(firstName(e.bm_name)) + ' · ' : '') + esc(monthLabel(String(e.period))) + ' · ' + esc(shortDay(e.saved_at)) + '</span><b class="' + gradeCls(e.grade) + '">เกรด ' + esc(e.grade) + '</b></div>' +
+          bmLevelLine(bmRes) +
           '<div class="fu-stats">' + fuStat('คะแนน BM', e.total_score, p ? p.total_score : null, '') + fuStat('%Ach ยอดขาย', v.ach, pv.ach, '%') + fuStat('Special Focus', v.focus, pv.focus, '%') + '</div>' +
           (p ? '<p class="tiny muted" style="margin:4px 0 0">ลูกศรเทียบกับครั้งก่อน (' + esc(monthLabel(String(p.period))) + ')</p>' : '') +
           (String(e.agreements || '').trim() ? '<div class="fu-agree"><b class="small">ข้อตกลง</b><div style="white-space:pre-wrap">' + esc(e.agreements) + '</div></div>' : '<p class="small muted" style="margin:8px 0 0">ครั้งนี้ไม่มีข้อตกลง</p>') +
@@ -1259,6 +1264,67 @@
         '<p class="tiny muted" style="margin:10px 0 0"><span class="kd k-bm"></span>ประเมิน BM <span class="kd k-store"></span>หน้าร้าน <span class="kd k-coach"></span>BM โค้ช <span class="kd k-asm"></span>ASM โค้ช</p>' :
         '<p class="small muted" style="margin:0">ยังไม่มีกิจกรรม</p>') + '</div>';
     }).catch(function () { fuEl.innerHTML = ''; tlEl.innerHTML = ''; });
+  }
+
+  /* ---------------- Level ของ BM · ผลประเมินจาก ASM 60% + ระดับทีม 20% + การโค้ช 20% ---------------- */
+  function bmLevelCalc(ev, rows, logs) {
+    var mk = monthKey(new Date());
+    var evS = ev ? numOrNull(ev.total_score) : null;
+    var teamAvg = rows.length ? (avgOf(rows.map(function (x) { return x.lv ? x.lv.avg : null; })) || 0) : null;
+    var coached = {}; logs.forEach(function (l) { if (l.type === 'score' && l.bm_name !== 'ASM' && monthKey(l.saved_at) === mk) coached[l.staff_id] = 1; });
+    var n = rows.filter(function (x) { return coached[x.m.id]; }).length;
+    var coach = rows.length ? Math.round(n / rows.length * 100) : null;
+    var parts = [
+      { k: 'eval', name: 'ผลประเมินจาก ASM', w: 60, v: evS, sub: ev ? 'เกรด ' + ev.grade + ' · ' + monthLabel(String(ev.period)) : 'ยังไม่มีผลประเมิน BM' },
+      { k: 'team', name: 'ระดับทีม', w: 20, v: teamAvg, sub: 'คะแนน Skill เฉลี่ยของทีม' },
+      { k: 'coach', name: 'การโค้ชเดือนนี้', w: 20, v: coach, sub: 'โค้ชแล้ว ' + n + '/' + rows.length + ' คน' }
+    ];
+    parts.forEach(function (p) { p.pts = p.v == null ? 0 : Math.round(p.v * p.w) / 100; });
+    if (evS == null) return { parts: parts, lv: null, score: null };
+    var score = Math.round(parts.reduce(function (t, p) { return t + p.pts; }, 0));
+    var L = LEVELS.filter(function (x) { return score >= x.min; })[0];
+    return { parts: parts, score: score, lv: { n: L.n, name: L.name, cls: L.cls, avg: score } };
+  }
+  function pickBmEval(evals, bmId) {
+    var s = (evals || []).slice().sort(byDateDesc);
+    return s.filter(function (e) { return bmId && String(e.bm_id) === String(bmId); })[0] || s[0] || null;
+  }
+  function bmLevelCard(res, title) {
+    var next = res.lv && res.lv.n < 4 ? LEVELS.filter(function (L) { return L.n === res.lv.n + 1; })[0] : null;
+    var tip = '';
+    if (next) {
+      var gap = next.min - res.score;
+      var best = res.parts.filter(function (p) { return p.v != null; }).map(function (p) { return { p: p, room: Math.round((100 - p.v) * p.w) / 100 }; }).sort(function (a, b) { return b.room - a.room; })[0];
+      tip = '<p class="small" style="margin:10px 0 0">ขาดอีก <b>' + gap + '</b> คะแนนถึง <b>Lv' + next.n + ' ' + next.name + '</b>' +
+        (best && best.room > 0 ? ' · ดันได้มากสุดที่ <b>' + esc(best.p.name) + '</b> (เพิ่มได้อีก ' + best.room + ')' : '') + '</p>';
+    } else if (res.lv) tip = '<p class="small" style="margin:10px 0 0">ถึงเลเวลสูงสุดแล้ว · รักษาทั้ง 3 ส่วนให้ ≥ 90</p>';
+    return '<div class="card bmlv">' +
+      '<div class="row between"><span class="small muted">' + esc(title) + '</span>' + lvHelpBtn() + '</div>' +
+      '<div class="row" style="gap:12px;margin-top:6px">' + lvBadge(res.lv, true) + '<div class="grow"><div style="font-weight:700;font-size:18px">' + (res.lv ? 'Lv' + res.lv.n + ' ' + res.lv.name : 'ยังไม่มีเลเวล') + '</div>' +
+      '<div class="small muted">' + (res.lv ? 'คะแนนรวม ' + res.score + '/100' : 'รอผลประเมิน BM จาก ASM') + '</div></div></div>' +
+      '<div class="skill-list" style="margin-top:10px">' + res.parts.map(function (p) {
+        return '<div><div class="row between"><span>' + esc(p.name) + ' <span class="tiny muted">' + p.w + '%</span></span><b>' + (p.v == null ? '–' : p.v) + '</b></div>' +
+          '<div class="sbar"><i class="' + (p.v == null ? '' : skillCls(p.v)) + '" style="width:' + (p.v == null ? 0 : Math.max(3, Math.min(100, p.v))) + '%"></i></div>' +
+          '<div class="tiny muted">' + esc(p.sub) + (p.v == null ? '' : ' · ได้ ' + p.pts + '/' + p.w + ' คะแนน') + '</div></div>';
+      }).join('') + '</div>' + tip + '</div>';
+  }
+  function bmLevelLine(res) {
+    return '<div class="row bmlv-line">' + lvBadge(res.lv) + '<span class="grow small"><b>Level BM</b> · ' + (res.lv ? 'Lv' + res.lv.n + ' ' + res.lv.name + ' (' + res.score + ')' : 'รอผลประเมิน') +
+      '<span class="tiny muted" style="display:block">' + res.parts.map(function (p) { return p.name.replace('ผลประเมินจาก ', 'ประเมิน ').replace('การโค้ชเดือนนี้', 'โค้ช') + ' ' + (p.v == null ? '–' : p.v); }).join(' · ') + '</span></span>' + lvHelpBtn() + '</div>';
+  }
+  // Level BM ทุกสาขา (รายงาน ASM)
+  function repBmZone(evals, groups, logs) {
+    var list = groups.map(function (g) {
+      var ev = pickBmEval((evals || []).filter(function (e) { return String(e.branch_code) === String(g.code); }));
+      var rows = g.rows.filter(function (x) { return !ev || String(x.m.id) !== String(ev.bm_id); });
+      return { g: g, ev: ev, res: bmLevelCalc(ev, rows, logs.filter(function (l) { return String(l.branch_code) === String(g.code); })) };
+    }).sort(function (a, b) { return (a.res.score == null ? 999 : a.res.score) - (b.res.score == null ? 999 : b.res.score); });
+    return '<div class="row between sec-h"><h2 class="h2">Level BM · รายสาขา</h2>' + lvHelpBtn() + '</div>' +
+      '<div class="card dot-list team-list">' + list.map(function (x) {
+        return '<a href="#/branch/' + esc(x.g.code) + '">' + lvBadge(x.res.lv) + '<span class="grow ellipsis"><b><span class="tl-code">' + esc(x.g.code) + '</span> ' + esc(x.ev && x.ev.bm_name ? firstName(x.ev.bm_name) : x.g.name) + '</b>' +
+          '<span class="tiny muted" style="display:block">' + x.res.parts.map(function (p) { return (p.k === 'eval' ? 'ประเมิน' : p.k === 'team' ? 'ทีม' : 'โค้ช') + ' ' + (p.v == null ? '–' : p.v); }).join(' · ') + '</span></span>' +
+          '<b class="small" style="flex:none">' + (x.res.score == null ? '<span class="muted">–</span>' : x.res.score) + '</b></a>';
+      }).join('') + '</div><p class="tiny muted" style="margin:6px 4px 0">Level BM = ผลประเมินจาก ASM 60% + ระดับทีม 20% + การโค้ชเดือนนี้ 20% · น้อยสุดขึ้นก่อน</p>';
   }
 
   /* ---------------- รายงาน · Skill · Coaching · Level Up ---------------- */
@@ -1410,12 +1476,12 @@
   function viewBmHome() {
     var u = user(), b = branch(u.branch) || { code: u.branch, name: u.branchName || '' }, mk = monthKey(new Date()), tdKey = 'mp_todo_bm_' + b.code + '_' + mk;
     app.innerHTML = '<div class="wrap">' + header((u.position || 'BM') + ' สาขา ' + b.code + ' · ' + monthLabel(mk), 'สวัสดี คุณ' + firstName(u.name)) +
-      '<div id="todo">' + loading() + '</div>' +
+      '<div id="mylv"></div><div id="todo">' + loading() + '</div>' +
       '<div class="row between sec-h"><h2 class="h2">ทีมของฉัน · Level Up</h2><span class="row" style="gap:10px">' + lvHelpBtn() + '<a class="small" href="#/team">ทั้งหมด ›</a></span></div><div id="team">' + loading() + '</div>' +
       '<div class="row between sec-h"><h2 class="h2">ผลประเมินจาก ASM</h2></div><div id="audit">' + loading() + '</div><div id="bmeval" style="margin-top:12px"></div></div>';
     wireHeader();
     bmEvalCard($('#bmeval'));
-    var evP = api({ action: 'evals', branch: b.code, limit: 3 }).catch(function () { return { evals: [] }; });
+    var evP = api({ action: 'evals', branch: b.code, limit: 20 }).catch(function () { return { evals: [] }; });
     api({ action: 'audits', branch: b.code, limit: 1 }).then(function (j) {
       var a = (j.audits || [])[0];
       $('#audit').innerHTML = a ?
@@ -1426,7 +1492,10 @@
     }).catch(function (e) { $('#audit').innerHTML = '<div class="alert">โหลดผลประเมินไม่ได้: ' + esc(e.message) + '</div>'; });
 
     Promise.all([loadTeam(b.code), api({ action: 'logs', branch: b.code, limit: 3000 }), evP]).then(function (r) {
-      var team = r[0].filter(function (m) { return String(m.id) !== String(u.id); }), logs = r[1].logs || [], ev = (r[2].evals || [])[0];
+      var team = r[0].filter(function (m) { return String(m.id) !== String(u.id); }), logs = r[1].logs || [], ev = (r[2].evals || []).slice().sort(byDateDesc)[0];
+      var myEv = (r[2].evals || []).filter(function (e) { return String(e.bm_id) === String(u.id); }).sort(byDateDesc)[0] || null;
+      var lvRows = teamLevels(team, logs);
+      $('#mylv').innerHTML = bmLevelCard(bmLevelCalc(myEv, lvRows, logs), 'Level ของฉัน · ' + (u.position || 'BM'));
       var month = logs.filter(function (l) { return monthKey(l.saved_at) === mk && l.type === 'score' && l.bm_name !== 'ASM'; });
       var scored = {}; month.forEach(function (l) { scored[l.staff_id] = 1; });
       var notYet = team.filter(function (m) { return !scored[m.id]; });
