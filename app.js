@@ -464,7 +464,7 @@
       var done = store(tdKey) || {};
       var todos = amTodos(d, rows).sort(function (a, b) { return (done[a.id] ? 1 : 0) - (done[b.id] ? 1 : 0); });
       var openN = todos.filter(function (t) { return !done[t.id]; }).length;
-      var cnt = function (p) { var c = tlCount(rows, p); return '<b>' + c.g + '·' + c.y + '·' + c.r + '</b>'; };
+      var cnt = function (p) { var c = tlCount(rows, p); return '<span class="cnt3">' + ['g', 'y', 'r'].map(function (k) { return '<i class="' + k + '" title="' + TL_NAME[k] + ' ' + c[k] + ' สาขา">' + c[k] + '</i>'; }).join('') + '</span>'; };
       var visitedN = {}; d.audits.forEach(function (a) { if (monthKey(a.saved_at) === mk) visitedN[a.branch_code] = 1; });
       var dot = function (lv, name) { return '<span class="dot ' + (lv || 'n') + '" title="' + name + ': ' + (TL_NAME[lv] || 'ยังไม่ประเมิน') + '"></span>'; };
       $('#body').innerHTML =
@@ -476,7 +476,7 @@
         }).join('') : '<p class="small muted" style="margin:4px 0">ไม่มีงานค้าง · ทุกสาขาเรียบร้อย</p>') + '</div>' +
         '<div class="row between sec-h"><h2 class="h2">ภาพรวมโซน</h2><span class="small muted">เขียว · เหลือง · แดง</span></div>' +
         '<a class="card zone4" href="#/results"><div><span class="tiny muted">Store</span>' + cnt('store') + '</div><div><span class="tiny muted">Staff</span>' + cnt('staff') + '</div><div><span class="tiny muted">BM</span>' + cnt('bm') + '</div>' +
-        '<div><span class="tiny muted">เยี่ยมเดือนนี้</span><b>' + Object.keys(visitedN).length + '/' + BRANCHES.length + '</b></div></a>' +
+        '<div><span class="tiny muted">เยี่ยมแล้ว</span><b>' + Object.keys(visitedN).length + '/' + BRANCHES.length + '</b></div></a>' +
         '<div class="row between sec-h"><h2 class="h2">สาขา · แดงเยอะสุดขึ้นก่อน</h2><a class="small" href="#/branches">ทั้งหมด ›</a></div>' +
         '<div class="card dot-list">' + rows.slice(0, 6).map(function (r) {
           return '<a href="#/branch/' + r.b.code + '"><span class="ellipsis grow"><span class="tl-code">' + r.b.code + '</span> ' + shortName(r.b) + '</span>' +
