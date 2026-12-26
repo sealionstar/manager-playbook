@@ -2196,8 +2196,9 @@
           s.inputs.forEach(function (inp) { var v = numVal(st.nums[s.id + '-' + inp.k]); if (v == null) return; if (v >= 100) p++; else f++; pts += inputPts(inp, v); });
           return { id: s.id, name: s.name, w: s.w, p: p, f: f, n: s.inputs.length, done: p + f === s.inputs.length, pts: round1(pts), inputs: true };
         }
-        s.items.forEach(function (t, i) { var v = st.marks[s.id + '-' + i]; if (v === 'pass') p++; else if (v === 'fail') f++; });
-        return { id: s.id, name: s.name, w: s.w, p: p, f: f, n: s.items.length, done: p + f === s.items.length, pts: round1(s.w * p / s.items.length) };
+        s.items.forEach(function (t, i) { if (t == null) return; var v = st.marks[s.id + '-' + i]; if (v === 'pass') p++; else if (v === 'fail') f++; });
+        var nL = liveCount(s);
+        return { id: s.id, name: s.name, w: s.w, p: p, f: f, n: nL, done: p + f === nL, pts: round1(s.w * p / nL) };
       });
       var bScore = round1(secs.reduce(function (a, s) { return a + s.pts; }, 0));
       var total = auto ? Math.round(auto.score + bScore) : null;
@@ -2285,12 +2286,14 @@
               '<div class="row" style="gap:8px;margin-top:10px;align-items:center"><input class="input" data-num="' + k + '" type="number" inputmode="decimal" step="0.1" min="0" placeholder="เช่น 96.5" value="' + esc(st.nums[k] == null ? '' : st.nums[k]) + '" style="max-width:160px;font-size:18px;font-weight:700"><b>%</b></div>' +
               '<input class="input note" data-note="' + k + '" placeholder="หมายเหตุ (ไม่บังคับ)" value="' + esc(st.notes[k] || '') + '" style="margin-top:8px"></div>';
           });
+          var no = 0;
           tab.items.forEach(function (t, i) {
+            if (t == null) return; no++;
             var k = tab.id + '-' + i, v = st.marks[k];
             var ref = '';
             if (prev && tab.id === 'b4' && /ข้อตกลง/.test(t) && prev.agreements) ref = 'ข้อตกลงครั้งก่อน: ' + prev.agreements;
             if (prev && tab.id === 'b5' && /ติดตามผล/.test(t) && prev.bm_plan) ref = 'แผนครั้งก่อน: ' + prev.bm_plan;
-            html += '<div class="item ' + (v || '') + '"><div class="q"><span class="n">' + (i + 1) + '</span><span>' + esc(t) + '</span></div>' +
+            html += '<div class="item ' + (v || '') + '"><div class="q"><span class="n">' + no + '</span><span>' + esc(t) + '</span></div>' +
               (ref ? '<div class="small" style="margin:8px 0 0;background:var(--bg);border-radius:8px;padding:8px 10px;white-space:pre-wrap">' + esc(ref) + '</div>' : '') +
               '<div class="pf"><button data-mark="' + k + '" data-v="pass" class="' + (v === 'pass' ? 'on-pass' : '') + '" aria-pressed="' + (v === 'pass') + '">ผ่าน</button>' +
               '<button data-mark="' + k + '" data-v="fail" class="' + (v === 'fail' ? 'on-fail' : '') + '" aria-pressed="' + (v === 'fail') + '">ไม่ผ่าน</button></div>' +
@@ -2355,7 +2358,7 @@
     function submit(S, bm) {
       st.saving = true; draw();
       var failed = [];
-      SECS.forEach(function (s) { s.items.forEach(function (t, i) { var k = s.id + '-' + i; if (st.marks[k] === 'fail') failed.push(s.name + ': ' + t + (st.notes[k] ? ' (' + st.notes[k] + ')' : '')); }); });
+      SECS.forEach(function (s) { s.items.forEach(function (t, i) { var k = s.id + '-' + i; if (t != null && st.marks[k] === 'fail') failed.push(s.name + ': ' + t + (st.notes[k] ? ' (' + st.notes[k] + ')' : '')); }); });
       var answers = {}; Object.keys(st.marks).forEach(function (k) { if (st.marks[k]) answers[k] = { v: st.marks[k], note: st.notes[k] || '' }; });
       var vals = {};
       SECS.forEach(function (s) {
@@ -2486,10 +2489,13 @@
           });
           return;
         }
+        var no = 0;
         (s.items.length ? s.items : (s.legacyItems || [])).forEach(function (t, i) {
-          if (x.n && i >= x.n) return; // ข้อที่เพิ่มทีหลัง
           var r = ans[s.id + '-' + i] || {};
-          html += '<div class="item ' + (r.v || '') + '"><div class="q"><span class="n">' + (i + 1) + '</span><span style="flex:1">' + esc(t) + '</span><b class="small ' + (r.v === 'pass' ? 'good' : r.v === 'fail' ? 'bad' : 'muted') + '">' + (r.v === 'pass' ? 'ผ่าน' : r.v === 'fail' ? 'ไม่ผ่าน' : '–') + '</b></div>' +
+          if (t == null) { t = (s.retired || {})[i]; if (!t || !r.v) return; } // ข้อที่ตัดออก · แสดงเฉพาะผลเก่าที่เคยตอบ
+          else if (x.n && i >= x.n && !r.v) return; // ข้อที่เพิ่มทีหลัง
+          no++;
+          html += '<div class="item ' + (r.v || '') + '"><div class="q"><span class="n">' + no + '</span><span style="flex:1">' + esc(t) + '</span><b class="small ' + (r.v === 'pass' ? 'good' : r.v === 'fail' ? 'bad' : 'muted') + '">' + (r.v === 'pass' ? 'ผ่าน' : r.v === 'fail' ? 'ไม่ผ่าน' : '–') + '</b></div>' +
             (r.note ? '<div class="small muted" style="margin-top:6px">หมายเหตุ: ' + esc(r.note) + '</div>' : '') + '</div>';
         });
       });
