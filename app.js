@@ -44,7 +44,7 @@
       'แนะนำตัวเองและทักทายลูกค้า',
       'ค้นหาความต้องการลูกค้า รับฟังเข้าใจสิ่งที่ลูกค้าสื่อ และเชื่อมโยงกับ Product ได้',
       'แนะนำรุ่นตรงกับการใช้งาน',
-      'เสนอคู่ Accessory (เคส ฟิล์ม พาวเวอร์แบงก์ และอื่น ๆ) และบริการเพิ่มเติม ประกัน (Cover+)',
+      'เสนอคู่ Accessory (เคส ฟิล์ม พาวเวอร์แบงก์ และอื่น ๆ) และบริการเพิ่มเติม ประกัน (iPhone = Cover+ · Device อื่น = AppleCare+)',
       'เสนอ Ufund / Trade-in',
       'แจ้งโปรโมชันสินค้าหลักและสิทธิประโยชน์อื่น ๆ (เช่น sims และอื่น ๆ)',
       'ตอบข้อโต้แย้งและปิดการขาย',
@@ -1992,7 +1992,7 @@
         '<div id="clock" style="font-size:56px;font-weight:700;font-variant-numeric:tabular-nums;color:' + (st.left <= 30 ? '#B4400B' : '#16181D') + '">' + mm + ':' + ss + '</div>' +
         '<div class="bar" style="margin:4px 0 12px"><i style="width:' + Math.round(st.left / TOTAL * 100) + '%"></i></div>' +
         '<div class="grid2"><button class="btn" id="run">' + (st.running ? 'หยุดชั่วคราว' : st.left === 0 ? 'หมดเวลา' : 'เริ่มจับเวลา') + '</button><button class="btn ghost" id="reset">เริ่มใหม่</button></div></div>' +
-        '<div class="card" style="margin-top:12px"><b class="small">พนักงานต้องทำให้ครบ</b><ol class="small" style="margin:6px 0 0;padding-left:20px"><li>ถาม Who / Which / Use for / Pain point</li><li>แนะนำรุ่นตรงการใช้งาน</li><li>เสนอคู่ Cover+ / AppleCare+ และ ACC</li><li>เสนอ Ufund / Trade-in</li><li>ตอบข้อโต้แย้งและปิดการขาย</li></ol></div>' +
+        '<div class="card" style="margin-top:12px"><b class="small">พนักงานต้องทำให้ครบ</b><ol class="small" style="margin:6px 0 0;padding-left:20px"><li>ถาม Who / Which / Use for / Pain point</li><li>แนะนำรุ่นตรงการใช้งาน</li><li>เสนอคู่ ACC + ประกัน (iPhone = Cover+ · Device อื่น = AppleCare+)</li><li>เสนอ Ufund / Trade-in</li><li>ตอบข้อโต้แย้งและปิดการขาย</li></ol></div>' +
         '<button class="btn ghost" id="next" style="margin-top:12px">โจทย์ถัดไป</button>';
       html += '</div><div class="bottombar"><div class="inner"><button class="btn dark" id="score"' + (st.staffId ? '' : ' disabled') + '>' + (st.staffId ? 'จบ · ให้คะแนน' : 'เลือกพนักงานก่อนให้คะแนน') + '</button></div></div>';
       var det = app.querySelector('details'), open = det && det.open;
