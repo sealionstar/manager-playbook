@@ -458,7 +458,7 @@
   }
   function viewAmHome() {
     var u = user(), mk = monthKey(new Date()), tdKey = 'mp_todo_' + mk;
-    app.innerHTML = '<div class="wrap">' + header('Manager Playbook · ASM · ' + monthLabel(mk), 'สวัสดี คุณ' + u.name.split(' ')[0]) +
+    app.innerHTML = '<div class="wrap">' + header('ASM · ' + monthLabel(mk), 'สวัสดี คุณ' + u.name.split(' ')[0]) +
       '<div id="body">' + loading() + '</div></div>';
     wireHeader();
     loadZone().then(function (d) {
@@ -1409,7 +1409,7 @@
 
   function viewBmHome() {
     var u = user(), b = branch(u.branch) || { code: u.branch, name: u.branchName || '' }, mk = monthKey(new Date()), tdKey = 'mp_todo_bm_' + b.code + '_' + mk;
-    app.innerHTML = '<div class="wrap">' + header('Manager Playbook · ' + esc(u.position || 'BM') + ' สาขา ' + b.code + ' · ' + monthLabel(mk), 'สวัสดี คุณ' + firstName(u.name)) +
+    app.innerHTML = '<div class="wrap">' + header((u.position || 'BM') + ' สาขา ' + b.code + ' · ' + monthLabel(mk), 'สวัสดี คุณ' + firstName(u.name)) +
       '<div id="todo">' + loading() + '</div>' +
       '<div class="row between sec-h"><h2 class="h2">ทีมของฉัน · Level Up</h2><span class="row" style="gap:10px">' + lvHelpBtn() + '<a class="small" href="#/team">ทั้งหมด ›</a></span></div><div id="team">' + loading() + '</div>' +
       '<div class="row between sec-h"><h2 class="h2">ผลประเมินจาก ASM</h2></div><div id="audit">' + loading() + '</div><div id="bmeval" style="margin-top:12px"></div></div>';
