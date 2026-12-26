@@ -1102,7 +1102,7 @@
     el.id = 'lvHelp'; el.className = 'lvh-back';
     el.innerHTML = '<div class="lvh" role="dialog" aria-modal="true" aria-labelledby="lvhT">' +
       '<div class="row between"><h2 class="h2" id="lvhT">เกณฑ์การให้ Level</h2><button class="icon-btn" data-lvclose aria-label="ปิด">✕</button></div>' +
-      '<p class="small" style="margin:6px 0 10px">เอา<b>คะแนนล่าสุด</b>ของแต่ละหมวดที่ประเมินแล้วมา<b>เฉลี่ย</b> แล้วดูว่าตกช่วงไหน</p>' +
+      '<p class="small" style="margin:6px 0 10px"><b>พนักงาน</b> · เอา<b>คะแนนล่าสุด</b>ของแต่ละหมวดที่ประเมินแล้วมา<b>เฉลี่ย</b> แล้วดูว่าตกช่วงไหน</p>' +
       '<div class="lvh-tbl">' + LEVELS.map(function (L, i) {
         var max = i ? LEVELS[i - 1].min - 1 : 100;
         return '<div>' + lvBadge({ n: L.n, name: L.name, cls: L.cls, avg: '' }) + '<b>Lv' + L.n + ' ' + L.name + '</b><span>' + (L.min ? L.min + (max === 100 ? ' ขึ้นไป' : '–' + max) : 'ต่ำกว่า ' + LEVELS[i - 1].min) + '</span></div>';
@@ -1110,7 +1110,7 @@
       '<div class="small lvh-note"><b>หมวดที่นับ</b> · ' + skillCats().map(function (c) { return esc(skillName(c)); }).join(' · ') + ' <span class="muted">(นับเฉพาะหมวดที่เคยประเมินแล้ว)</span></div>' +
       '<div class="small lvh-note"><b>ตัวอย่าง</b> · การขาย 83, iPhone 88, Apple Watch 58, ภาษาอังกฤษ 55 → เฉลี่ย 71 = <b>Lv2 Developing</b></div>' +
       '<div class="small lvh-note"><span class="chip green">↑ Lv2→3</span> <span class="chip orange">↓ Lv3→2</span> เทียบกับเลเวลก่อนประเมินซ้ำในเดือนนี้ · ประเมินหมวดเดิมซ้ำแล้วดีขึ้นจนข้ามเกณฑ์ = ขึ้นทันที</div>' +
-      '<div class="small lvh-note"><b>Level ของ BM</b> · ผลประเมิน BM จาก ASM <b>60%</b> + ระดับทีม (Skill เฉลี่ย) <b>20%</b> + การโค้ชเดือนนี้ (% คนที่ได้โค้ช) <b>20%</b> แล้วใช้เกณฑ์เดียวกัน</div>' +
+      '<div class="small lvh-note"><b>Level ของ BM</b> · ผลประเมิน BM จาก ASM <b>60%</b> + ระดับทีม (Skill เฉลี่ย) <b>20%</b> + การโค้ชเดือนนี้ (% คนที่ได้โค้ช) <b>20%</b> · เกณฑ์ตามเกรด BM: Lv4 ≥ 90 (A) · Lv3 80–89 (B) · Lv2 70–79 (C) · Lv1 &lt; 70 (D)</div>' +
       '<div class="small lvh-note"><b>Level Up</b> · หมวดที่ต่ำกว่าเป้าจะขึ้นเป็นสีส้ม (เป้า = 80 หรือเกณฑ์ของเลเวลถัดไป ถ้าสูงกว่า)</div>' +
       '<div class="small lvh-note"><b>สีคะแนนรายหมวด</b> · <span class="hm-dot g"></span>≥ 80 <span class="hm-dot y"></span>60–79 <span class="hm-dot r"></span>&lt; 60</div>' +
       '<button class="btn" data-lvclose style="margin-top:12px">เข้าใจแล้ว</button></div>';
@@ -1349,6 +1349,13 @@
   }
 
   /* ---------------- Level ของ BM · ผลประเมินจาก ASM 60% + ระดับทีม 20% + การโค้ช 20% ---------------- */
+  // เกณฑ์ Level BM ใช้ช่วงเดียวกับเกรดประเมิน BM (A 90+ · B 80–89 · C 70–79 · D < 70) ไม่ใช่เกณฑ์ของพนักงาน
+  var BM_LEVELS = [
+    { n: 4, name: 'Expert', min: 90, cls: 'l4', g: 'A' },
+    { n: 3, name: 'Ready', min: 80, cls: 'l3', g: 'B' },
+    { n: 2, name: 'Developing', min: 70, cls: 'l2', g: 'C' },
+    { n: 1, name: 'Starter', min: 0, cls: 'l1', g: 'D' }
+  ];
   function bmLevelCalc(ev, rows, logs) {
     var mk = monthKey(new Date());
     var evS = ev ? numOrNull(ev.total_score) : null;
@@ -1364,7 +1371,7 @@
     parts.forEach(function (p) { p.pts = p.v == null ? 0 : Math.round(p.v * p.w) / 100; });
     if (evS == null) return { parts: parts, lv: null, score: null };
     var score = Math.round(parts.reduce(function (t, p) { return t + p.pts; }, 0));
-    var L = LEVELS.filter(function (x) { return score >= x.min; })[0];
+    var L = BM_LEVELS.filter(function (x) { return score >= x.min; })[0];
     return { parts: parts, score: score, lv: { n: L.n, name: L.name, cls: L.cls, avg: score } };
   }
   function pickBmEval(evals, bmId) {
@@ -1372,7 +1379,7 @@
     return s.filter(function (e) { return bmId && String(e.bm_id) === String(bmId); })[0] || s[0] || null;
   }
   function bmLevelCard(res, title) {
-    var next = res.lv && res.lv.n < 4 ? LEVELS.filter(function (L) { return L.n === res.lv.n + 1; })[0] : null;
+    var next = res.lv && res.lv.n < 4 ? BM_LEVELS.filter(function (L) { return L.n === res.lv.n + 1; })[0] : null;
     var tip = '';
     if (next) {
       var gap = next.min - res.score;
@@ -1406,7 +1413,7 @@
         return '<a href="#/branch/' + esc(x.g.code) + '">' + lvBadge(x.res.lv) + '<span class="grow ellipsis"><b><span class="tl-code">' + esc(x.g.code) + '</span> ' + esc(x.ev && x.ev.bm_name ? firstName(x.ev.bm_name) : x.g.name) + '</b>' +
           '<span class="tiny muted" style="display:block">' + x.res.parts.map(function (p) { return (p.k === 'eval' ? 'ประเมิน' : p.k === 'team' ? 'ทีม' : 'โค้ช') + ' ' + (p.v == null ? '–' : p.v); }).join(' · ') + '</span></span>' +
           '<b class="small" style="flex:none">' + (x.res.score == null ? '<span class="muted">–</span>' : x.res.score) + '</b></a>';
-      }).join('') + '</div><p class="tiny muted" style="margin:6px 4px 0">Level BM = ผลประเมินจาก ASM 60% + ระดับทีม 20% + การโค้ชเดือนนี้ 20% · น้อยสุดขึ้นก่อน</p>';
+      }).join('') + '</div><p class="tiny muted" style="margin:6px 4px 0">Level BM = ผลประเมินจาก ASM 60% + ระดับทีม 20% + การโค้ชเดือนนี้ 20% · Lv4 ≥ 90 · Lv3 80–89 · Lv2 70–79 · Lv1 &lt; 70 · น้อยสุดขึ้นก่อน</p>';
   }
 
   /* ---------------- รายงาน · Skill · Coaching · Level Up ---------------- */
