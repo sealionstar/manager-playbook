@@ -1084,6 +1084,34 @@
     }).join('');
   }
 
+  // ปุ่มเล็ก "เกณฑ์ Level" · เปิดหน้าต่างอธิบายวิธีให้คะแนน (ใช้ได้ทั้ง ASM และ BM)
+  function lvHelpBtn() { return '<button class="lv-help" data-lvhelp aria-label="ดูเกณฑ์การให้ Level">เกณฑ์ <span aria-hidden="true">ⓘ</span></button>'; }
+  function openLvHelp() {
+    var old = document.getElementById('lvHelp'); if (old) old.remove();
+    var el = document.createElement('div');
+    el.id = 'lvHelp'; el.className = 'lvh-back';
+    el.innerHTML = '<div class="lvh" role="dialog" aria-modal="true" aria-labelledby="lvhT">' +
+      '<div class="row between"><h2 class="h2" id="lvhT">เกณฑ์การให้ Level</h2><button class="icon-btn" data-lvclose aria-label="ปิด">✕</button></div>' +
+      '<p class="small" style="margin:6px 0 10px">เอา<b>คะแนนล่าสุด</b>ของแต่ละหมวดที่ประเมินแล้วมา<b>เฉลี่ย</b> แล้วดูว่าตกช่วงไหน</p>' +
+      '<div class="lvh-tbl">' + LEVELS.map(function (L, i) {
+        var max = i ? LEVELS[i - 1].min - 1 : 100;
+        return '<div>' + lvBadge({ n: L.n, name: L.name, cls: L.cls, avg: '' }) + '<b>Lv' + L.n + ' ' + L.name + '</b><span>' + (L.min ? L.min + (max === 100 ? ' ขึ้นไป' : '–' + max) : 'ต่ำกว่า ' + LEVELS[i - 1].min) + '</span></div>';
+      }).join('') + '<div><span class="lv l0">–</span><b>ยังไม่ประเมิน</b><span>ไม่มีคะแนน</span></div></div>' +
+      '<div class="small lvh-note"><b>หมวดที่นับ</b> · ' + skillCats().map(function (c) { return esc(skillName(c)); }).join(' · ') + ' <span class="muted">(นับเฉพาะหมวดที่เคยประเมินแล้ว)</span></div>' +
+      '<div class="small lvh-note"><b>ตัวอย่าง</b> · การขาย 83, iPhone 88, Apple Watch 58, ภาษาอังกฤษ 55 → เฉลี่ย 71 = <b>Lv2 Developing</b></div>' +
+      '<div class="small lvh-note"><span class="chip green">↑ Lv2→3</span> <span class="chip orange">↓ Lv3→2</span> เทียบกับเลเวลเมื่อวันที่ 1 ของเดือน</div>' +
+      '<div class="small lvh-note"><b>Level Up</b> · หมวดที่ต่ำกว่าเป้าจะขึ้นเป็นสีส้ม (เป้า = 80 หรือเกณฑ์ของเลเวลถัดไป ถ้าสูงกว่า)</div>' +
+      '<div class="small lvh-note"><b>สีคะแนนรายหมวด</b> · <span class="hm-dot g"></span>≥ 80 <span class="hm-dot y"></span>60–79 <span class="hm-dot r"></span>&lt; 60</div>' +
+      '<button class="btn" data-lvclose style="margin-top:12px">เข้าใจแล้ว</button></div>';
+    document.body.appendChild(el);
+    var close = function () { el.remove(); document.removeEventListener('keydown', esc1); };
+    var esc1 = function (e) { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', esc1);
+    el.addEventListener('click', function (e) { if (e.target === el || e.target.closest('[data-lvclose]')) close(); });
+    var b = el.querySelector('[data-lvclose]'); if (b) b.focus();
+  }
+  document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-lvhelp]'); if (b) { e.preventDefault(); e.stopPropagation(); openLvHelp(); } }, true);
+
   function viewTeam(code) {
     var u = user(), isAm = u.role === 'ASM';
     if (!isAm) code = u.branch;
@@ -1101,7 +1129,8 @@
       var up = rows.filter(function (x) { return x.lv && x.prev && x.lv.n > x.prev.n; }).length;
       rows.sort(function (a, b) { return (a.lv ? a.lv.n : 9) - (b.lv ? b.lv.n : 9) || (a.lv ? a.lv.avg : 0) - (b.lv ? b.lv.avg : 0); });
       $('#body').innerHTML =
-        '<div class="card lv-sum">' + LEVELS.map(function (L) { return '<div>' + lvBadge(L) + '<b>' + cnt[L.n] + '</b><span class="tiny muted">' + L.name + '</span></div>'; }).join('') +
+        '<div class="row between sec-h" style="margin-top:4px"><h2 class="h2">ระดับทีม</h2>' + lvHelpBtn() + '</div>' +
+        '<div class="card lv-sum" style="margin-top:0">' + LEVELS.map(function (L) { return '<div>' + lvBadge(L) + '<b>' + cnt[L.n] + '</b><span class="tiny muted">' + L.name + '</span></div>'; }).join('') +
         '<div><span class="lv l0">–</span><b>' + cnt[0] + '</b><span class="tiny muted">ยังไม่ประเมิน</span></div></div>' +
         (up ? '<p class="small" style="margin:8px 4px 0"><span class="chip green">↑ เลื่อนเลเวลเดือนนี้ ' + up + ' คน</span></p>' : '') +
         '<div class="row between sec-h"><h2 class="h2">รายคน</h2><span class="small muted">แตะชื่อเพื่อดู Talent Profile</span></div>' +
@@ -1146,7 +1175,7 @@
           return '<div><div class="row between"><span>' + esc(skillName(c)) + '</span><b class="' + (p < 60 ? 'bad' : '') + '">' + p + '</b></div><div class="sbar"><i class="' + skillCls(p) + '" style="width:' + Math.max(3, Math.min(100, p)) + '%"></i></div>' +
             '<div class="tiny muted">' + esc(shortDay(sk[c.id].saved_at)) + ' · โดย ' + (sk[c.id].bm_name === 'ASM' ? 'ASM' : esc(firstName(sk[c.id].bm_name) || 'BM')) + '</div></div>';
         }).join('') + (todo.length ? '<div class="row between"><span class="small muted">' + todo.map(skillName).map(esc).join(' · ') + '</span><span class="small muted" style="flex:none">ยังไม่ประเมิน</span></div>' : '') + '</div>' +
-        '<div class="row between sec-h"><h2 class="h2">Level Up' + (next ? ' · ไป Lv' + next.n + ' ' + next.name : '') + '</h2></div>' +
+        '<div class="row between sec-h"><h2 class="h2">Level Up' + (next ? ' · ไป Lv' + next.n + ' ' + next.name : '') + '</h2>' + lvHelpBtn() + '</div>' +
         '<div class="card">' +
           (lv ? (next ? '<p class="small" style="margin:0 0 8px">ต้องได้เฉลี่ย ≥ ' + next.min + ' (ตอนนี้ ' + lv.avg + ')</p>' : '<p class="small" style="margin:0 0 8px">ถึงเลเวลสูงสุดแล้ว · รักษาทุกหมวดให้ ≥ 90</p>') : '<p class="small" style="margin:0 0 8px">ยังไม่มีผลประเมิน · เริ่มจากประเมินการขายหน้าร้านก่อน</p>') +
           '<div class="chips">' + low.map(function (c) { return '<span class="chip orange">' + esc(skillName(c)) + ' ' + sk[c.id].pct + ' → ' + target + '</span>'; }).join('') +
@@ -1320,7 +1349,7 @@
       var low = all.filter(function (x) { return x.lv && x.lv.n === 1; }).sort(function (a, b) { return a.lv.avg - b.lv.avg; });
       var codeOf = function (x) { return byStaff ? groups[0].code : x.m.branch; };
       var person = function (x, tail) { return '<a href="#/staff/' + esc(codeOf(x)) + '/' + esc(x.m.id) + '">' + lvBadge(x.lv) + '<span class="grow ellipsis"><b>' + esc(x.m.name) + '</b>' + (byStaff ? '' : ' <span class="tiny muted">' + esc(codeOf(x)) + '</span>') + '</span><span style="flex:none">' + tail + '</span></a>'; };
-      h += '<div class="row between sec-h"><h2 class="h2">Level Up · ทั้ง' + unit + '</h2><span class="small muted">' + all.length + ' คน</span></div>' +
+      h += '<div class="row between sec-h"><h2 class="h2">Level Up · ทั้ง' + unit + ' <span class="small muted" style="font-weight:400">' + all.length + ' คน</span></h2>' + lvHelpBtn() + '</div>' +
         '<div class="card lv-sum" style="margin-top:0">' + LEVELS.map(function (L) { return '<div>' + lvBadge(L) + '<b>' + cnt[L.n] + '</b><span class="tiny muted">' + L.name + '</span></div>'; }).join('') +
         '<div><span class="lv l0">–</span><b>' + cnt[0] + '</b><span class="tiny muted">ยังไม่ประเมิน</span></div></div>' +
         '<p class="small" style="margin:8px 4px 0"><span class="chip green">↑ เลื่อนขึ้นเดือนนี้ ' + ups.length + ' คน</span> ' + (downs.length ? '<span class="chip orange">↓ ลดลง ' + downs.length + ' คน</span>' : '') + '</p>';
@@ -1382,7 +1411,7 @@
     var u = user(), b = branch(u.branch) || { code: u.branch, name: u.branchName || '' }, mk = monthKey(new Date()), tdKey = 'mp_todo_bm_' + b.code + '_' + mk;
     app.innerHTML = '<div class="wrap">' + header('Manager Playbook · ' + esc(u.position || 'BM') + ' สาขา ' + b.code + ' · ' + monthLabel(mk), 'สวัสดี คุณ' + firstName(u.name)) +
       '<div id="todo">' + loading() + '</div>' +
-      '<div class="row between sec-h"><h2 class="h2">ทีมของฉัน · Level Up</h2><a class="small" href="#/team">ทั้งหมด ›</a></div><div id="team">' + loading() + '</div>' +
+      '<div class="row between sec-h"><h2 class="h2">ทีมของฉัน · Level Up</h2><span class="row" style="gap:10px">' + lvHelpBtn() + '<a class="small" href="#/team">ทั้งหมด ›</a></span></div><div id="team">' + loading() + '</div>' +
       '<div class="row between sec-h"><h2 class="h2">ผลประเมินจาก ASM</h2></div><div id="audit">' + loading() + '</div><div id="bmeval" style="margin-top:12px"></div></div>';
     wireHeader();
     bmEvalCard($('#bmeval'));
