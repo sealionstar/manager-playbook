@@ -501,7 +501,6 @@
       ['#/am/roleplay', 'amber', 'play', 'Role-play', 'ฝึกตอบข้อโต้แย้งกับพนักงาน']
     ] : [
       ['#/bm/score', 'green', 'team', 'ประเมินพนักงาน', 'ขายหน้าร้าน · PIA 5 อุปกรณ์ · ภาษาอังกฤษ'],
-      ['#/bm/demo', 'blue', 'star', 'Demo Product', 'เฉพาะ PIA · Mac iPad Pencil Watch'],
       ['#/bm/roleplay', 'amber', 'play', 'Role-play', 'สุ่มโจทย์ตามอุปกรณ์ · จับเวลา 10 นาที'],
       ['#/bm/objection', 'ink', 'card', 'การ์ดข้อโต้แย้ง', 'ฝึกตอบใน 1 ประโยค'],
       ['#/bm/democards', 'ink', 'card', 'การ์ดคำถาม Demo', 'คำถามลูกค้าระหว่าง Demo']
@@ -1466,7 +1465,6 @@
   /* ---------------- BM · หน้าแรก ---------------- */
   var BM_TOOLS = [
     ['score', 'ประเมินพนักงาน', 'การขายหน้าร้าน · PIA Mac / iPad / iPhone / Watch / AirPods · ภาษาอังกฤษ'],
-    ['demo', 'Demo Product', 'เฉพาะ PIA · Mac iPad Pencil Watch'],
     ['roleplay', 'Role-play', 'สุ่มโจทย์ตามอุปกรณ์ · จับเวลา 10 นาที'],
     ['history', 'ประวัติการฝึกทีม', 'ใครฝึกเรื่องอะไรไปแล้วบ้าง'],
     ['objection', 'การ์ดข้อโต้แย้ง', 'ฝึกตอบใน 1 ประโยค'],
