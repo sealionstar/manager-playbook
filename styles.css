@@ -326,7 +326,7 @@ body.has-tabbar .wrap { padding-bottom: calc(110px + var(--safe-bottom)); }
 .dot-list a { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-top: 1px solid #ECEEF1; color: var(--text); font-size: 14px; }
 .dot-list a:first-child { border-top: 0; }
 .dots { display: flex; gap: 5px; flex: none; }
-.dot { width: 13px; height: 13px; border-radius: 50%; display: inline-block; }
+.dots .dot { width: 16px; height: 16px; border-radius: 50%; border: 0; display: inline-block; }
 .dot.g { background: #2E9D5B; } .dot.y { background: #E3A21A; } .dot.r { background: #D9561E; } .dot.n { background: #D5D8DE; }
 .big-item { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; color: var(--text); }
 .big-item .ic { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex: none; }
