@@ -333,3 +333,7 @@ body.has-tabbar .wrap { padding-bottom: calc(110px + var(--safe-bottom)); }
 .big-item .ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ic.blue { background: var(--blue-soft); color: var(--blue-text); } .ic.ink { background: var(--ink); color: #fff; } .ic.green { background: #E2F2E8; color: #17663A; } .ic.amber { background: #FCEFCF; color: #8A5300; }
 .grow { flex: 1; min-width: 0; }
+.cnt3 { display: flex; justify-content: center; gap: 3px; margin-top: 4px; }
+.cnt3 i { font-style: normal; font-weight: 700; font-size: 15px; min-width: 24px; padding: 2px 0; border-radius: 8px; }
+.cnt3 i.g { background: #E2F2E8; color: #17663A; } .cnt3 i.y { background: #FCEFCF; color: #8A5300; } .cnt3 i.r { background: #FCEBDD; color: #8A3208; }
+.zone4 { grid-template-columns: 1fr 1fr 1fr auto; }
