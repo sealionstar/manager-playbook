@@ -1067,10 +1067,21 @@
     return now.n > prev.n ? '<span class="chip green">↑ Lv' + prev.n + '→' + now.n + '</span>' : '<span class="chip orange">↓ Lv' + prev.n + '→' + now.n + '</span>';
   }
   function skillCls(p) { return p >= 80 ? 'g' : p >= 60 ? 'y' : 'r'; }
+  // เลเวลตั้งต้นของเดือน: แต่ละหมวดใช้คะแนนล่าสุดก่อนวันที่ 1 · หมวดที่เริ่มประเมินเดือนนี้ใช้ครั้งแรกของเดือน
+  // ประเมินหมวดเดิมซ้ำแล้วคะแนนดีขึ้น → เทียบกับตั้งต้นนี้ จึงเห็น ↑ ทันที
+  function baseSkill(logs, id) {
+    var ms = monthStart(), m = {}, first = {};
+    logs.filter(function (l) { return String(l.staff_id) === String(id); }).sort(function (a, b) { return new Date(a.saved_at) - new Date(b.saved_at); }).forEach(function (l) {
+      var c = catOfLog(l); if (!c || l.pct === '' || l.pct == null) return;
+      if (new Date(l.saved_at) < ms) m[c] = l; else if (!first[c]) first[c] = l;
+    });
+    Object.keys(first).forEach(function (c) { if (!m[c]) m[c] = first[c]; });
+    return m;
+  }
   function teamLevels(team, logs) {
     var ms = monthStart();
     return team.map(function (m) {
-      var sk = skillMap(logs, m.id), lv = levelOf(sk), prev = levelOf(skillMap(logs, m.id, ms));
+      var sk = skillMap(logs, m.id), lv = levelOf(sk), prev = levelOf(baseSkill(logs, m.id));
       var weak = Object.keys(sk).map(function (k) { return { k: k, p: Number(sk[k].pct) }; }).sort(function (a, b) { return a.p - b.p; })[0];
       return { m: m, sk: sk, lv: lv, prev: prev, weak: weak };
     });
@@ -1098,7 +1109,7 @@
       }).join('') + '<div><span class="lv l0">–</span><b>ยังไม่ประเมิน</b><span>ไม่มีคะแนน</span></div></div>' +
       '<div class="small lvh-note"><b>หมวดที่นับ</b> · ' + skillCats().map(function (c) { return esc(skillName(c)); }).join(' · ') + ' <span class="muted">(นับเฉพาะหมวดที่เคยประเมินแล้ว)</span></div>' +
       '<div class="small lvh-note"><b>ตัวอย่าง</b> · การขาย 83, iPhone 88, Apple Watch 58, ภาษาอังกฤษ 55 → เฉลี่ย 71 = <b>Lv2 Developing</b></div>' +
-      '<div class="small lvh-note"><span class="chip green">↑ Lv2→3</span> <span class="chip orange">↓ Lv3→2</span> เทียบกับเลเวลเมื่อวันที่ 1 ของเดือน</div>' +
+      '<div class="small lvh-note"><span class="chip green">↑ Lv2→3</span> <span class="chip orange">↓ Lv3→2</span> เทียบกับเลเวลก่อนประเมินซ้ำในเดือนนี้ · ประเมินหมวดเดิมซ้ำแล้วดีขึ้นจนข้ามเกณฑ์ = ขึ้นทันที</div>' +
       '<div class="small lvh-note"><b>Level ของ BM</b> · ผลประเมิน BM จาก ASM <b>60%</b> + ระดับทีม (Skill เฉลี่ย) <b>20%</b> + การโค้ชเดือนนี้ (% คนที่ได้โค้ช) <b>20%</b> แล้วใช้เกณฑ์เดียวกัน</div>' +
       '<div class="small lvh-note"><b>Level Up</b> · หมวดที่ต่ำกว่าเป้าจะขึ้นเป็นสีส้ม (เป้า = 80 หรือเกณฑ์ของเลเวลถัดไป ถ้าสูงกว่า)</div>' +
       '<div class="small lvh-note"><b>สีคะแนนรายหมวด</b> · <span class="hm-dot g"></span>≥ 80 <span class="hm-dot y"></span>60–79 <span class="hm-dot r"></span>&lt; 60</div>' +
@@ -1224,7 +1235,7 @@
       if (!m && mine[0]) m = { id: id, name: mine[0].staff_name, position: mine[0].staff_position };
       if (!m) { $('#body').innerHTML = '<div class="alert">ไม่พบพนักงานรหัส ' + esc(id) + '</div>'; return; }
       app.querySelector('.top h1').textContent = m.name;
-      var cats = skillCats(), sk = skillMap(logs, id), lv = levelOf(sk), prev = levelOf(skillMap(logs, id, monthStart()));
+      var cats = skillCats(), sk = skillMap(logs, id), lv = levelOf(sk), prev = levelOf(baseSkill(logs, id));
       var scored = mine.filter(function (l) { return l.type === 'score'; });
       var done = cats.filter(function (c) { return sk[c.id]; }), todo = cats.filter(function (c) { return !sk[c.id]; });
       var next = lv && lv.n < 4 ? LEVELS.filter(function (L) { return L.n === lv.n + 1; })[0] : null;
