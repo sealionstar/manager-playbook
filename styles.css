@@ -407,3 +407,8 @@ body.has-tabbar .wrap { padding-bottom: calc(110px + var(--safe-bottom)); }
 .lvh-note { margin-top: 10px; padding-top: 8px; border-top: 1px solid #ECEEF1; line-height: 1.6; }
 .hm-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin: 0 4px 0 8px; vertical-align: middle; }
 .hm-dot.g { background: #2E9D5B; } .hm-dot.y { background: #E3A21A; } .hm-dot.r { background: #D9561E; }
+
+/* ---------- Level ของ BM ---------- */
+.bmlv { border: 2px solid var(--blue-soft); }
+.bmlv-line { gap: 10px; margin-top: 10px; padding: 8px 10px; background: var(--bg); border-radius: 10px; }
+.bmlv { margin-bottom: 14px; }
