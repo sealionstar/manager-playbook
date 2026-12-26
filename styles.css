@@ -337,3 +337,24 @@ body.has-tabbar .wrap { padding-bottom: calc(110px + var(--safe-bottom)); }
 .cnt3 i { font-style: normal; font-weight: 700; font-size: 15px; min-width: 24px; padding: 2px 0; border-radius: 8px; }
 .cnt3 i.g { background: #E2F2E8; color: #17663A; } .cnt3 i.y { background: #FCEFCF; color: #8A5300; } .cnt3 i.r { background: #FCEBDD; color: #8A3208; }
 .zone4 { grid-template-columns: 1fr 1fr 1fr auto; }
+
+/* ---------- Redesign รอบ 2 · Level Up · Talent Profile · หน้าแรก BM ---------- */
+.lv { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 8px; font-size: 13px; font-weight: 700; color: #fff; flex: none; }
+.lv.big { width: 44px; height: 44px; border-radius: 12px; font-size: 20px; }
+.lv.l4 { background: #1747A8; } .lv.l3 { background: #2E9D5B; } .lv.l2 { background: #E3A21A; } .lv.l1 { background: #D9561E; } .lv.l0 { background: #D5D8DE; color: #5B6270; }
+.team-list a { gap: 10px; }
+.lv-sum { margin-top: 12px; display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; gap: 4px; }
+.lv-sum > div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.lv-sum b { font-size: 18px; }
+.tp-head { display: flex; align-items: center; gap: 12px; color: #fff; }
+.skill-list > div { padding: 8px 0; border-top: 1px solid #ECEEF1; }
+.skill-list > div:first-child { border-top: 0; padding-top: 0; }
+.sbar { height: 8px; border-radius: 4px; background: #EEF0F3; overflow: hidden; margin: 5px 0 3px; }
+.sbar i { display: block; height: 100%; border-radius: 4px; }
+.sbar i.g { background: #2E9D5B; } .sbar i.y { background: #E3A21A; } .sbar i.r { background: #D9561E; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.tline { border-left: 2px solid var(--line-2); margin-left: 5px; padding-left: 14px; }
+.tline > div { position: relative; padding-bottom: 10px; font-size: 14px; }
+.tline > div:last-child { padding-bottom: 0; }
+.tline > div::before { content: ""; position: absolute; left: -20px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--blue); }
+.chip.green { background: #E2F2E8; color: #17663A; }
