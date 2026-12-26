@@ -1112,31 +1112,103 @@
   }
   document.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-lvhelp]'); if (b) { e.preventDefault(); e.stopPropagation(); openLvHelp(); } }, true);
 
+  /* ---------------- ตรวจสุขภาพทีม · แยกกลุ่มรายคน (แดง เร่งด่วน · เหลือง ติดตาม · เขียว พร้อม · เทา ยังไม่มีข้อมูล) ---------------- */
+  var HEALTH = [
+    { k: 'r', name: 'เร่งด่วน · แก้ก่อน', when: 'ภายใน 7 วัน', icon: 'alert' },
+    { k: 'y', name: 'ติดตาม', when: 'ภายในเดือนนี้', icon: 'eye' },
+    { k: 'g', name: 'พร้อม · ปั้นต่อ', when: 'ให้เป็นพี่เลี้ยง', icon: 'star' },
+    { k: 'n', name: 'ยังไม่มีข้อมูล', when: 'ประเมินก่อน', icon: 'dash' }
+  ];
+  var MUST_SALE = ['ค้นหาความต้องการ', 'เสนอคู่ Accessory'];
+  function addDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d.toISOString(); }
+  function healthOf(x, logs) {
+    var cats = skillCats(), nm = {}; cats.forEach(function (c) { nm[c.id] = skillName(c); });
+    if (!x.lv) return { g: 'n', issue: 'ยังไม่เคยถูกประเมิน', act: 'ประเมินการขายหน้าร้านก่อน' };
+    var keys = Object.keys(x.sk), low = keys.map(function (k) { return { k: k, p: Number(x.sk[k].pct) }; }).sort(function (a, b) { return a.p - b.p; });
+    var w = low[0];
+    var sale = x.sk.sale, mustFail = '';
+    if (sale) String(sale.failed_items || '').split(' | ').forEach(function (f) { if (!mustFail && MUST_SALE.some(function (m) { return f.indexOf(m) >= 0; })) mustFail = f.replace(/^[^:]{2,40}:\s*/, ''); });
+    var last = logs.filter(function (l) { return String(l.staff_id) === String(x.m.id) && l.type === 'score'; }).sort(byDateDesc)[0];
+    var days = last ? Math.floor((Date.now() - new Date(last.saved_at)) / 864e5) : 999;
+    var drop = x.prev && x.lv.n < x.prev.n;
+    var failOf = function (k) { var f = String((x.sk[k] || {}).failed_items || '').split(' | ').filter(Boolean)[0]; return f ? f.replace(/^[^:]{2,40}:\s*/, '').replace(/\s*\(\d\/\d\)$/, '') : ''; };
+    var short = function (s) { return s.length > 46 ? s.slice(0, 44) + '…' : s; };
+    var g = x.lv.n === 1 || w.p < 60 || drop || mustFail ? 'r' : x.lv.n === 2 || w.p < 80 || days > 30 ? 'y' : 'g';
+    var issue, act;
+    if (g === 'r' && mustFail && !(w.p < 60)) { issue = 'การขายหน้าร้าน · ไม่ผ่านข้อหลัก "' + short(mustFail) + '"'; act = 'Role-play ข้อนี้ภายใน ' + shortDay(addDays(7)); }
+    else if (g === 'g') { issue = 'ทุกหมวด ≥ 80 · เฉลี่ย ' + x.lv.avg; act = 'ให้เป็นพี่เลี้ยงเพื่อนในทีม'; }
+    else {
+      var fi = failOf(w.k);
+      issue = (nm[w.k] || w.k) + ' ' + w.p + (fi ? ' · ' + short(fi) : '') + (days > 30 ? ' · ประเมินล่าสุด ' + days + ' วันก่อน' : '');
+      act = g === 'r' ? 'โค้ช ' + (nm[w.k] || w.k) + ' ภายใน ' + shortDay(addDays(7)) : (w.p < 80 ? 'Role-play ' + (nm[w.k] || w.k) + ' แล้วประเมินซ้ำเดือนนี้' : 'ประเมินซ้ำเดือนนี้');
+    }
+    return { g: g, issue: issue, act: act, drop: drop, must: !!mustFail };
+  }
+  function healthCount(rows, logs) { var c = { r: 0, y: 0, g: 0, n: 0 }; rows.forEach(function (x) { c[healthOf(x, logs).g]++; }); return c; }
+  function greenPct(c) { var t = c.r + c.y + c.g; return t ? Math.round(c.g / t * 100) : null; }
+  function pctTone(p) { return p == null ? '' : p >= 70 ? 'g' : p >= 40 ? 'y' : 'r'; }
+  var H_ICON = { alert: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 3 20h18L12 4zM12 10v4M12 17v.5"/></svg>', eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 4 2.4 5 5.4.7-4 3.8 1 5.4L12 16.4 7.2 19l1-5.4-4-3.8 5.4-.7z"/></svg>', dash: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10"/></svg>' };
+  function healthHtml(rows, logs, code, isAm) {
+    var list = rows.map(function (x) { return { x: x, h: healthOf(x, logs) }; });
+    var c = { r: 0, y: 0, g: 0, n: 0 }; list.forEach(function (o) { c[o.h.g]++; });
+    var gp = greenPct(c);
+    var scoreHref = function (x) { return isAm ? '#/am/score/' + code + '/' + x.m.id : '#/bm/score/' + x.m.id; };
+    var h = '<div class="card hc-sum"><div class="row between"><b style="font-size:16px">สุขภาพทีม · สาขา ' + esc(code) + '</b>' +
+      (gp == null ? '' : '<span class="hc-chip ' + pctTone(gp) + '">' + gp + '% เขียว</span>') + '</div>' +
+      '<div class="hc-grid">' + HEALTH.map(function (H) { return '<div class="hc-box ' + H.k + '"><span>' + H.name + '</span><b>' + c[H.k] + ' คน</b></div>'; }).join('') + '</div>' +
+      '<div class="row between" style="margin-top:8px"><span class="tiny muted">เลขในกรอบ = Level ของพนักงาน</span>' + lvHelpBtn() + '</div></div>';
+    HEALTH.forEach(function (H) {
+      var g = list.filter(function (o) { return o.h.g === H.k; });
+      if (!g.length) return;
+      g.sort(function (a, b) { return (a.x.lv ? a.x.lv.avg : 0) - (b.x.lv ? b.x.lv.avg : 0); });
+      h += '<div class="row between sec-h hc-h ' + H.k + '"><h2 class="h2">' + H_ICON[H.icon] + H.name + '</h2><span class="small muted">' + H.when + '</span></div>' +
+        g.map(function (o) {
+          var x = o.x;
+          return '<div class="hc-card ' + H.k + '"><a class="row" href="#/staff/' + esc(code) + '/' + esc(x.m.id) + '" style="gap:8px;color:inherit">' + lvBadge(x.lv) + '<b class="grow ellipsis">' + esc(x.m.name) + '</b>' +
+            (o.h.drop ? lvMove(x.lv, x.prev) : o.h.must ? '<span class="chip orange">ข้อหลัก</span>' : (x.lv && H.k === 'g' ? '<span class="small muted">เฉลี่ย ' + x.lv.avg + '</span>' : '')) + '</a>' +
+            (H.k === 'g' ? '' : '<div class="small muted" style="margin-top:4px">ต้องแก้: ' + esc(o.h.issue) + '</div>') +
+            '<div class="row" style="margin-top:6px;gap:8px"><span class="small grow">→ ' + esc(o.h.act) + '</span>' +
+            (H.k === 'g' ? '' : '<a class="btn ghost small hc-btn" href="' + scoreHref(x) + '">ประเมินเลย</a>') + '</div></div>';
+        }).join('');
+    });
+    h += '<p class="tiny muted" style="margin:10px 4px 0">แดง = Lv1 · มีหมวด &lt; 60 · เลเวลตก · หรือไม่ผ่านข้อหลักการขาย (ค้นหาความต้องการ / เสนอคู่ Accessory + Cover+) · เหลือง = Lv2 · มีหมวด 60–79 · หรือไม่ได้ประเมินเกิน 30 วัน · เขียว = Lv3–4 และทุกหมวด ≥ 80</p>';
+    return h;
+  }
+  function zoneHealthHtml(logs) {
+    var gs = zoneGroups(logs).map(function (g) {
+      var bl = logs.filter(function (l) { return String(l.branch_code) === String(g.code); });
+      var c = healthCount(g.rows, bl); return { g: g, c: c, p: greenPct(c) };
+    }).sort(function (a, b) { return (a.p == null ? 999 : a.p) - (b.p == null ? 999 : b.p); });
+    var tot = { r: 0, y: 0, g: 0, n: 0 }; gs.forEach(function (x) { ['r', 'y', 'g', 'n'].forEach(function (k) { tot[k] += x.c[k]; }); });
+    return '<div class="card hc-sum"><div class="row between"><b style="font-size:16px">สุขภาพทั้งโซน</b>' + (greenPct(tot) == null ? '' : '<span class="hc-chip ' + pctTone(greenPct(tot)) + '">' + greenPct(tot) + '% เขียว</span>') + '</div>' +
+      '<div class="hc-grid">' + HEALTH.map(function (H) { return '<div class="hc-box ' + H.k + '"><span>' + H.name + '</span><b>' + tot[H.k] + ' คน</b></div>'; }).join('') + '</div></div>' +
+      '<div class="row between sec-h"><h2 class="h2">สุขภาพสาขา</h2><span class="small muted">ควรไปก่อนขึ้นบนสุด</span></div>' +
+      '<div class="card dot-list">' + gs.map(function (x) {
+        var n = x.c.r + x.c.y + x.c.g;
+        return '<a href="#/team/' + esc(x.g.code) + '"><span class="ellipsis" style="width:36%;flex:none"><span class="tl-code">' + esc(x.g.code) + '</span> ' + esc(x.g.name) + '</span>' +
+          (n ? '<span class="hbar grow">' + ['r', 'y', 'g'].map(function (k) { return x.c[k] ? '<i class="' + k + '" style="flex:' + x.c[k] + '" title="' + x.c[k] + ' คน">' + x.c[k] + '</i>' : ''; }).join('') + '</span>' : '<span class="grow tiny muted">ยังไม่มีข้อมูล</span>') +
+          '<b class="small hc-pct ' + pctTone(x.p) + '">' + (x.p == null ? '–' : x.p + '%') + '</b></a>';
+      }).join('') + '</div><p class="tiny muted" style="margin:6px 4px 0">แถบ = จำนวนคน แดง · เหลือง · เขียว · % = สัดส่วนพนักงานสีเขียว · นับเฉพาะคนที่มีผลประเมิน · แตะสาขาเพื่อดูรายคน</p>';
+  }
+
   function viewTeam(code) {
     var u = user(), isAm = u.role === 'ASM';
     if (!isAm) code = u.branch;
-    if (isAm && !code) code = store('mp_team_br') || '';
-    app.innerHTML = '<div class="wrap">' + header(isAm ? 'ทีม · Level Up' : 'สาขา ' + u.branch + ' · Level Up', 'ทีมของ' + (isAm ? 'แต่ละสาขา' : 'ฉัน')) +
-      (isAm ? '<div class="field"><label for="br">สาขา</label><select id="br" class="input"><option value="">— เลือกสาขา —</option>' + BRANCHES.map(function (b) { return '<option value="' + b.code + '"' + (b.code === code ? ' selected' : '') + '>' + b.code + ' · ' + esc(b.name.replace(/^Studio ?7-?/, '')) + '</option>'; }).join('') + '</select></div>' : '') +
-      '<div id="body">' + (code ? loading() : '<p class="small muted" style="margin:12px 4px">เลือกสาขาเพื่อดูทีม</p>') + '</div>' +
-      (isAm ? '<a class="btn ghost" href="#/history" style="margin-top:14px">รายงานการฝึกของ BM ทั้ง 17 สาขา</a>' : '') + '</div>';
+    code = code || '';
+    app.innerHTML = '<div class="wrap">' + header(isAm ? (code ? 'สาขา ' + code + ' · ตรวจสุขภาพทีม' : 'ทั้งโซน · ตรวจสุขภาพทีม') : 'สาขา ' + u.branch + ' · ตรวจสุขภาพทีม', isAm && !code ? 'สุขภาพทุกสาขา' : isAm ? ((branch(code) || {}).name || 'สาขา ' + code).replace(/^Studio ?7-?/, '') : 'ทีมของฉัน') +
+      (isAm ? '<div class="field"><label for="br">ดู</label><select id="br" class="input"><option value="">ทั้งโซน · 17 สาขา</option>' + BRANCHES.map(function (b) { return '<option value="' + b.code + '"' + (b.code === code ? ' selected' : '') + '>' + b.code + ' · ' + esc(b.name.replace(/^Studio ?7-?/, '')) + '</option>'; }).join('') + '</select></div>' : '') +
+      '<div id="body">' + loading() + '</div>' +
+      (code ? '<a class="btn ghost" href="' + (isAm ? '#/history/' + code : '#/bm/history') + '" style="margin-top:12px">ตารางประวัติการฝึกทีม</a>' : '<a class="btn ghost" href="#/history" style="margin-top:14px">รายงานการฝึกของ BM ทั้ง 17 สาขา</a>') + '</div>';
     wireHeader();
-    var sel = $('#br'); if (sel) sel.onchange = function () { store('mp_team_br', sel.value); location.replace('#/team/' + sel.value); };
-    if (!code) return;
+    var sel = $('#br'); if (sel) sel.onchange = function () { location.replace('#/team' + (sel.value ? '/' + sel.value : '')); };
+    if (!code) {
+      api({ action: 'logs', limit: 3000 }).then(function (j) { $('#body').innerHTML = zoneHealthHtml(j.logs || []); })
+        .catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
+      return;
+    }
     Promise.all([loadTeam(code), api({ action: 'logs', branch: code, limit: 3000 })]).then(function (r) {
-      var rows = teamLevels(r[0], r[1].logs || []);
-      var cnt = { 4: 0, 3: 0, 2: 0, 1: 0, 0: 0 }; rows.forEach(function (x) { cnt[x.lv ? x.lv.n : 0]++; });
-      var up = rows.filter(function (x) { return x.lv && x.prev && x.lv.n > x.prev.n; }).length;
-      rows.sort(function (a, b) { return (a.lv ? a.lv.n : 9) - (b.lv ? b.lv.n : 9) || (a.lv ? a.lv.avg : 0) - (b.lv ? b.lv.avg : 0); });
-      $('#body').innerHTML =
-        '<div class="row between sec-h" style="margin-top:4px"><h2 class="h2">ระดับทีม</h2>' + lvHelpBtn() + '</div>' +
-        '<div class="card lv-sum" style="margin-top:0">' + LEVELS.map(function (L) { return '<div>' + lvBadge(L) + '<b>' + cnt[L.n] + '</b><span class="tiny muted">' + L.name + '</span></div>'; }).join('') +
-        '<div><span class="lv l0">–</span><b>' + cnt[0] + '</b><span class="tiny muted">ยังไม่ประเมิน</span></div></div>' +
-        (up ? '<p class="small" style="margin:8px 4px 0"><span class="chip green">↑ เลื่อนเลเวลเดือนนี้ ' + up + ' คน</span></p>' : '') +
-        '<div class="row between sec-h"><h2 class="h2">รายคน</h2><span class="small muted">แตะชื่อเพื่อดู Talent Profile</span></div>' +
-        '<div class="card dot-list team-list">' + (rows.length ? teamRows(rows, code) : '<p class="small muted">ไม่พบรายชื่อพนักงาน</p>') + '</div>' +
-        '<p class="tiny muted" style="margin:6px 4px 0">เลเวล = ค่าเฉลี่ยคะแนนล่าสุดของทุกหมวดที่ประเมินแล้ว · Lv4 Expert ≥ 90 · Lv3 Ready 80–89 · Lv2 Developing 60–79 · Lv1 Starter &lt; 60</p>' +
-        '<a class="btn ghost" href="' + (isAm ? '#/history/' + code : '#/bm/history') + '" style="margin-top:12px">ตารางประวัติการฝึกทีม</a>';
+      var logs = r[1].logs || [], team = r[0].filter(function (m) { return String(m.id) !== String(u.id) && !/^(BM|Branch (Sales )?Manager)$/i.test(String(m.position || '')); });
+      $('#body').innerHTML = healthHtml(teamLevels(team, logs), logs, code, isAm);
     }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
   }
 
@@ -1499,6 +1571,8 @@
       var notYet = team.filter(function (m) { return !scored[m.id]; });
       var rows = teamLevels(team, logs);
       var todos = [];
+      var reds = rows.filter(function (x) { return healthOf(x, logs).g === 'r'; });
+      if (reds.length) todos.push({ id: 'health-' + reds.map(function (x) { return x.m.id; }).join('-'), href: '#/team', t: 'เร่งด่วน ' + reds.length + ' คน', s: 'ตรวจสุขภาพทีม', sub: reds.slice(0, 6).map(function (x) { return firstName(x.m.name) + ' (' + healthOf(x, logs).issue.replace(/^PIA · /, '').split(' · ')[0] + ')'; }).join(' · ') });
       if (notYet.length) todos.push({ id: 'eval', href: '#/bm/score/' + notYet[0].id, t: 'ประเมินพนักงาน ' + notYet.length + ' คน', s: 'ยังไม่ประเมินเดือนนี้', sub: notYet.slice(0, 6).map(function (m) { return firstName(m.name); }).join(' · ') + (notYet.length > 6 ? ' …' : '') });
       if (ev && String(ev.agreements || '').trim()) todos.push({ id: 'fu-' + ev.eval_id, href: '#/bmeval/' + ev.eval_id, t: 'Follow-up กับ ASM', s: 'ข้อตกลง ' + shortDay(ev.saved_at), sub: String(ev.agreements).replace(/\s+/g, ' ').slice(0, 80) });
       var cats = skillCats(), weakCats = cats.map(function (c) { return { c: c, n: rows.filter(function (x) { return x.sk[c.id] && Number(x.sk[c.id].pct) < 60; }) }; }).filter(function (x) { return x.n.length >= 2; }).sort(function (a, b) { return b.n.length - a.n.length; });
