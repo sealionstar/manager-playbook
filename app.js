@@ -141,7 +141,7 @@
   };
   function tabsFor(u) {
     if (u.role === 'ASM') return [['home', '#/', 'หน้าแรก'], ['branch', '#/branches', 'สาขา'], ['plus', '#/eval', 'ประเมิน'], ['team', '#/team', 'ทีม'], ['report', '#/results', 'รายงาน']];
-    return [['home', '#/', 'หน้าแรก'], ['branch', '#/branch/' + u.branch, 'สาขา'], ['plus', '#/eval', 'ประเมิน'], ['team', '#/team', 'ทีม']];
+    return [['home', '#/', 'หน้าแรก'], ['branch', '#/branch/' + u.branch, 'สาขา'], ['plus', '#/eval', 'ประเมิน'], ['team', '#/team', 'ทีม'], ['report', '#/results', 'รายงาน']];
   }
   function activeTab(parts, u) {
     var p = parts[0];
@@ -149,7 +149,7 @@
     if (p === 'branches' || (p === 'branch' && parts[1])) return 'branch';
     if (p === 'eval') return 'plus';
     if (p === 'team' || p === 'staff' || p === 'history' || (p === 'bm' && parts[1] === 'history')) return 'team';
-    if (p === 'results' && u.role === 'ASM') return 'report';
+    if (p === 'results') return 'report';
     return '';
   }
   function updateTabbar(parts, u) {
@@ -181,7 +181,7 @@
     if (parts[0] === 'audit' && parts[1] === 'edit' && parts[2] && u.role === 'ASM') return viewAuditForm(parts[2]);
     if (parts[0] === 'audit' && parts[1]) return viewAuditDetail(parts[1]);
     if (parts[0] === 'branch' && parts[1]) return viewBranch(parts[1]);
-    if (parts[0] === 'results' && u.role === 'ASM') return viewResults();
+    if (parts[0] === 'results') return u.role === 'ASM' ? viewResults() : viewBmReport();
     if (parts[0] === 'bmeval' && parts[1] === 'new' && u.role === 'ASM') return viewBmEvalForm();
     if (parts[0] === 'bmeval' && parts[1] === 'edit' && parts[2] && u.role === 'ASM') return viewBmEvalForm(parts[2]);
     if (parts[0] === 'bmeval' && parts[1]) return viewBmEvalDetail(parts[1]);
@@ -531,8 +531,9 @@
     var eyebrow = isHome ? 'สาขา ' + b.code + ' · ' + b.name : 'สาขา ' + b.code + (b.prov ? ' · ' + b.prov : '');
     app.innerHTML = '<div class="wrap">' + header(eyebrow, title, !isHome) +
       (isHome ? '<div class="row" style="margin:-6px 0 14px"><span class="chip blue">' + esc(u.position) + ' · รหัส ' + esc(u.id) + '</span></div>' : '') +
-      '<div id="body">' + loading() + '</div></div>';
+      '<div id="fu"></div><div class="row between sec-h"><h2 class="h2">ประเมินหน้าร้าน</h2></div><div id="body">' + loading() + '</div><div id="tline"></div></div>';
     wireHeader();
+    followUpCard(b.code, $('#fu'), $('#tline'));
     api({ action: 'audits', branch: b.code, limit: 50 }).then(function (j) {
       var list = j.audits || [];
       if (!list.length) {
@@ -884,14 +885,20 @@
 
   /* ---------------- AM · รายงาน Store · Staff · BM ---------------- */
   function viewResults() {
-    var st = { month: 'all', tab: 'all', open: '', audits: null, evals: null, logs: null };
-    app.innerHTML = '<div class="wrap">' + header('ASM · 17 สาขา', 'รายงาน Store · Staff · BM', true) + '<div id="body">' + loading() + '</div></div>';
+    var st = { month: 'all', tab: 'all', open: '', audits: null, evals: null, logs: null, view: store('mp_rep_view') || 'branch' }, RV = [['branch', 'สาขา'], ['skill', 'Skill'], ['coach', 'Coaching'], ['level', 'Level Up']];
+    app.innerHTML = '<div class="wrap">' + header('ASM · 17 สาขา', 'รายงาน') + '<div id="body">' + loading() + '</div></div>';
     wireHeader();
     Promise.all([loadZone(), api({ action: 'logs', limit: 3000 }).catch(function () { return { logs: [] }; })])
       .then(function (r) { st.audits = r[0].audits; st.evals = r[0].evals; st.logs = r[1].logs || []; draw(); })
       .catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
 
+    function pickView(v) { st.view = v; store('mp_rep_view', v); draw(); }
     function draw() {
+      if (st.view !== 'branch') {
+        if (!st.groups) st.groups = zoneGroups(st.logs);
+        $('#body').innerHTML = repSeg(st.view, RV) + repBody(st.view, st.logs, st.groups, false);
+        wireRep(pickView); return;
+      }
       var months = {}; months[monthKey(new Date())] = 1;
       st.audits.forEach(function (a) { months[monthKey(a.saved_at)] = 1; });
       st.evals.forEach(function (e) { if (/^\d{4}-\d{2}$/.test(String(e.period))) months[e.period] = 1; });
@@ -899,8 +906,8 @@
       var rows = zoneStatus(st.audits, st.evals, st.month);
       var auditedN = rows.filter(function (r) { return r.a; }).length, evalN = rows.filter(function (r) { return r.e; }).length;
 
-      var html =
-        '<p class="small muted" style="margin:0 4px">แสดงผลประเมินล่าสุดของแต่ละสาขา</p>' +
+      var html = repSeg(st.view, RV) +
+        '<p class="small muted" style="margin:10px 4px 0">Store · Staff · BM · ผลประเมินล่าสุดของแต่ละสาขา</p>' +
         '<div class="seg tl-tabs" style="margin-top:10px">' + [['all', 'ภาพรวม']].concat(PARTS).map(function (t) {
           return '<button class="choice' + (st.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '" aria-pressed="' + (st.tab === t[0]) + '">' + t[1] + '</button>';
         }).join('') + '</div>' +
@@ -935,6 +942,7 @@
           '<div class="grid2" style="margin-top:12px"><a class="btn ghost" href="#/bmeval">ผลประเมิน BM ทั้งหมด</a><a class="btn dark" href="#/bmeval/new">ประเมิน BM</a></div>';
       }
       $('#body').innerHTML = html;
+      wireRep(pickView);
       app.querySelectorAll('[data-tab]').forEach(function (el) { el.onclick = function () { st.tab = el.getAttribute('data-tab'); st.open = ''; draw(); }; });
       app.querySelectorAll('[data-open]').forEach(function (el) {
         el.onclick = function (ev) {
@@ -1153,6 +1161,210 @@
             (l.note ? '<div class="tiny muted">"' + esc(String(l.note).slice(0, 90)) + '"</div>' : '') + '</div>';
         }).join('') + '</div>' : '<p class="small muted" style="margin:0">ยังไม่มีบันทึกการโค้ช</p>') + '</div>' +
         '<a class="btn" href="' + scoreHref + '" style="margin-top:14px">ประเมิน ' + esc(firstName(m.name)) + '</a>';
+    }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
+  }
+
+  /* ---------------- Follow-up · ข้อตกลง + ยอดขาย + ไทม์ไลน์ ต่อสาขา ---------------- */
+  function byDateDesc(a, b) { return new Date(b.saved_at) - new Date(a.saved_at); }
+  function b3Vals(e) { var s = {}; try { s = JSON.parse(e.sections_json || '{}'); } catch (er) {} return (s.b3 && s.b3.vals) || {}; }
+  function numOrNull(v) { return v === '' || v == null || isNaN(Number(v)) ? null : Number(v); }
+  function diffChip(now, prev, unit) {
+    now = numOrNull(now); prev = numOrNull(prev);
+    if (now == null || prev == null) return '';
+    var d = Math.round((now - prev) * 10) / 10;
+    if (!d) return '<span class="tiny muted">เท่าครั้งก่อน</span>';
+    return '<span class="chip ' + (d > 0 ? 'green' : 'orange') + '">' + (d > 0 ? '↑ +' : '↓ ') + d + (unit || '') + '</span>';
+  }
+  function fuStat(label, now, prev, unit) {
+    var n = numOrNull(now), cls = n == null ? 'muted' : unit === '%' ? (n >= 100 ? 'good' : n >= 90 ? '' : 'bad') : pctColor(n);
+    return '<div><span class="tiny muted">' + esc(label) + '</span><b class="' + cls + '">' + (n == null ? '–' : n + (unit || '')) + '</b>' + diffChip(now, prev, unit) + '</div>';
+  }
+  function catNameOfLog(l) {
+    var c = catOfLog(l), cat = c ? skillCats().filter(function (x) { return x.id === c; })[0] : null;
+    return cat ? skillName(cat) : (l.topic || 'ประเมิน');
+  }
+  function followUpCard(code, fuEl, tlEl) {
+    var u = user();
+    Promise.all([
+      api({ action: 'evals', branch: code, limit: 20 }).catch(function () { return { evals: [] }; }),
+      api({ action: 'audits', branch: code, limit: 20 }).catch(function () { return { audits: [] }; }),
+      api({ action: 'logs', branch: code, limit: 600 }).catch(function () { return { logs: [] }; })
+    ]).then(function (r) {
+      var ev = (r[0].evals || []).slice().sort(byDateDesc), au = (r[1].audits || []).slice().sort(byDateDesc);
+      var logs = (r[2].logs || []).filter(function (l) { return l.type === 'score' || l.type === 'demo'; }).sort(byDateDesc);
+      var e = ev[0], p = ev[1], since = e ? new Date(e.saved_at) : null;
+      var h = '<div class="row between sec-h" style="margin-top:4px"><h2 class="h2">Follow-up</h2>' + (e ? '<a class="small" href="#/bmeval/' + esc(e.eval_id) + '">ผลประเมิน BM ›</a>' : '') + '</div>';
+      if (!e) {
+        h += '<div class="card"><b>ยังไม่มีผลประเมิน BM</b><p class="small muted" style="margin:4px 0 0">เมื่อ ASM ประเมิน BM แล้ว ข้อตกลงและยอดขายจะแสดงที่นี่</p>' +
+          (u.role === 'ASM' ? '<a class="btn dark small" href="#/bmeval/new" style="margin-top:10px">ประเมิน BM</a>' : '') + '</div>';
+      } else {
+        var v = b3Vals(e), pv = p ? b3Vals(p) : {};
+        var after = logs.filter(function (l) { return new Date(l.saved_at) > since && l.bm_name !== 'ASM' && l.type === 'score'; });
+        var people = {}; after.forEach(function (l) { people[l.staff_id] = 1; });
+        var auAfter = au.filter(function (a) { return new Date(a.saved_at) > since; })[0];
+        h += '<div class="card fu-card">' +
+          '<div class="row between"><span class="small muted">' + (e.bm_name ? 'BM ' + esc(firstName(e.bm_name)) + ' · ' : '') + esc(monthLabel(String(e.period))) + ' · ' + esc(shortDay(e.saved_at)) + '</span><b class="' + gradeCls(e.grade) + '">เกรด ' + esc(e.grade) + '</b></div>' +
+          '<div class="fu-stats">' + fuStat('คะแนน BM', e.total_score, p ? p.total_score : null, '') + fuStat('%Ach ยอดขาย', v.ach, pv.ach, '%') + fuStat('Special Focus', v.focus, pv.focus, '%') + '</div>' +
+          (p ? '<p class="tiny muted" style="margin:4px 0 0">ลูกศรเทียบกับครั้งก่อน (' + esc(monthLabel(String(p.period))) + ')</p>' : '') +
+          (String(e.agreements || '').trim() ? '<div class="fu-agree"><b class="small">ข้อตกลง</b><div style="white-space:pre-wrap">' + esc(e.agreements) + '</div></div>' : '<p class="small muted" style="margin:8px 0 0">ครั้งนี้ไม่มีข้อตกลง</p>') +
+          (e.bm_plan ? '<div class="small" style="margin-top:8px"><span class="muted">แผนของ BM:</span> ' + esc(e.bm_plan) + '</div>' : '') +
+          '<div class="small fu-since">หลังตกลง · BM โค้ชพนักงาน <b>' + after.length + '</b> ครั้ง (' + Object.keys(people).length + ' คน)' +
+          (auAfter ? ' · ASM เยี่ยมซ้ำแล้ว <b class="' + pctColor(auAfter.total_pct) + '">' + auAfter.total_pct + '%</b>' : ' · ASM ยังไม่ได้เยี่ยมซ้ำ') + '</div></div>';
+      }
+      fuEl.innerHTML = h;
+      var tl = [];
+      ev.slice(0, 6).forEach(function (x) { tl.push({ d: x.saved_at, k: 'bm', t: 'ASM ประเมิน BM', s: 'เกรด ' + x.grade + ' · ' + x.total_score, href: '#/bmeval/' + x.eval_id }); });
+      au.slice(0, 6).forEach(function (a) { tl.push({ d: a.saved_at, k: 'store', t: 'ASM ประเมินหน้าร้าน', s: a.total_pct + '%' + (Number(a.fail_count) ? ' · ไม่ผ่าน ' + a.fail_count + ' ข้อ' : ''), href: '#/audit/' + a.audit_id }); });
+      logs.slice(0, 14).forEach(function (l) {
+        var who = l.bm_name === 'ASM' ? 'ASM' : 'BM', what = l.type === 'demo' ? 'Demo' : rpInfo(l) ? 'Role-play' : 'ประเมิน';
+        tl.push({ d: l.saved_at, k: l.bm_name === 'ASM' ? 'asm' : 'coach', t: who + ' ' + what + ' ' + firstName(l.staff_name || ''),
+          s: l.type === 'demo' ? (l.topic || '') + ' ' + l.score + '/' + l.max_score : (rpInfo(l) ? '' : catNameOfLog(l) + ' ') + pctTxt(numOrNull(l.pct)),
+          href: l.staff_id ? '#/staff/' + code + '/' + l.staff_id : '' });
+      });
+      tl.sort(function (a, b) { return new Date(b.d) - new Date(a.d); });
+      tlEl.innerHTML = '<div class="row between sec-h"><h2 class="h2">Timeline</h2><span class="small muted">ล่าสุด ' + Math.min(tl.length, 12) + ' รายการ</span></div>' +
+        '<div class="card">' + (tl.length ? '<div class="tline">' + tl.slice(0, 12).map(function (x) {
+          var inner = '<b>' + esc(shortDay(x.d)) + '</b> · ' + esc(x.t) + ' <span class="muted">' + esc(x.s) + '</span>';
+          return '<div class="k-' + x.k + '">' + (x.href ? '<a href="' + esc(x.href) + '" style="color:inherit">' + inner + '</a>' : inner) + '</div>';
+        }).join('') + '</div>' +
+        '<p class="tiny muted" style="margin:10px 0 0"><span class="kd k-bm"></span>ประเมิน BM <span class="kd k-store"></span>หน้าร้าน <span class="kd k-coach"></span>BM โค้ช <span class="kd k-asm"></span>ASM โค้ช</p>' :
+        '<p class="small muted" style="margin:0">ยังไม่มีกิจกรรม</p>') + '</div>';
+    }).catch(function () { fuEl.innerHTML = ''; tlEl.innerHTML = ''; });
+  }
+
+  /* ---------------- รายงาน · Skill · Coaching · Level Up ---------------- */
+  function catShort(c) { return c.id === 'sale' ? 'ขาย' : c.id === 'lang' ? 'อังกฤษ' : c.name.replace(/^PIA · /, '').replace('Apple Watch', 'Watch'); }
+  function repSeg(cur, views) {
+    return '<div class="seg rep-tabs">' + views.map(function (v) {
+      return '<button class="choice' + (cur === v[0] ? ' on' : '') + '" data-rv="' + v[0] + '" aria-pressed="' + (cur === v[0]) + '">' + v[1] + '</button>';
+    }).join('') + '</div>';
+  }
+  function wireRep(onPick) { app.querySelectorAll('[data-rv]').forEach(function (el) { el.onclick = function () { onPick(el.getAttribute('data-rv')); }; }); }
+  // รายชื่อพนักงานจากบันทึกการประเมิน (สาขาล่าสุดของแต่ละคน)
+  function staffFromLogs(logs) {
+    var m = {}, out = [];
+    logs.slice().sort(byDateDesc).forEach(function (l) {
+      if (l.type !== 'score' || !l.staff_id || m[l.staff_id]) return;
+      m[l.staff_id] = 1; out.push({ id: l.staff_id, name: l.staff_name, position: l.staff_position, branch: l.branch_code });
+    });
+    return out;
+  }
+  function hmCell(p) { return p == null ? '<td class="num hm">–</td>' : '<td class="num hm ' + skillCls(p) + '">' + p + '</td>'; }
+  // groups = [{ code, name, href, rows: teamLevels(...) }] · byStaff = แสดงรายคน (BM) แทนรายสาขา (ASM)
+  function repBody(view, logs, groups, byStaff) {
+    var cats = skillCats(), all = [];
+    groups.forEach(function (g) { all = all.concat(g.rows); });
+    var mk = monthKey(new Date()), unit = byStaff ? 'ทีม' : 'โซน';
+    var catAvg = function (rows, c) { return avgOf(rows.map(function (x) { return x.sk[c.id] ? x.sk[c.id].pct : null; })); };
+    var h = '';
+    if (view === 'skill') {
+      var avgs = cats.map(function (c) { return { c: c, p: catAvg(all, c), n: all.filter(function (x) { return x.sk[c.id]; }).length }; });
+      var weak = avgs.filter(function (a) { return a.p != null; }).sort(function (a, b) { return a.p - b.p; })[0];
+      h += '<div class="row between sec-h"><h2 class="h2">Skill · เฉลี่ยทั้ง' + unit + '</h2><span class="small muted">คะแนนล่าสุดของแต่ละคน</span></div>' +
+        '<div class="card skill-list">' + avgs.map(function (a) {
+          return '<div><div class="row between"><span>' + esc(skillName(a.c)) + '</span><b class="' + (a.p != null && a.p < 60 ? 'bad' : '') + '">' + (a.p == null ? '–' : a.p) + '</b></div>' +
+            '<div class="sbar"><i class="' + (a.p == null ? '' : skillCls(a.p)) + '" style="width:' + (a.p == null ? 0 : Math.max(3, Math.min(100, a.p))) + '%"></i></div><div class="tiny muted">ประเมินแล้ว ' + a.n + ' คน</div></div>';
+        }).join('') + '</div>' +
+        (weak ? '<p class="small" style="margin:8px 4px 0">หมวดที่ต้องเร่ง · <b class="bad">' + esc(skillName(weak.c)) + ' เฉลี่ย ' + weak.p + '</b></p>' : '') +
+        '<div class="row between sec-h"><h2 class="h2">' + (byStaff ? 'รายคน' : 'รายสาขา') + '</h2><span class="small muted">เขียว ≥ 80 · เหลือง 60–79 · แดง &lt; 60</span></div>' +
+        '<div class="card" style="padding:0;overflow-x:auto"><table class="tbl hm-tbl"><thead><tr><th>' + (byStaff ? 'พนักงาน' : 'สาขา') + '</th>' + cats.map(function (c) { return '<th class="num">' + esc(catShort(c)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        (byStaff ? groups[0].rows.map(function (x) {
+          return '<tr><td><a href="#/staff/' + esc(groups[0].code) + '/' + esc(x.m.id) + '"><b>' + esc(firstName(x.m.name)) + '</b></a></td>' + cats.map(function (c) { return hmCell(x.sk[c.id] ? Number(x.sk[c.id].pct) : null); }).join('') + '</tr>';
+        }) : groups.map(function (g) {
+          return '<tr><td><a href="' + g.href + '"><b>' + esc(g.code) + '</b> <span class="muted">' + esc(g.name) + '</span></a></td>' + (g.rows.length ? cats.map(function (c) { return hmCell(catAvg(g.rows, c)); }).join('') : '<td colspan="' + cats.length + '" class="small muted">ยังไม่มีผลประเมิน</td>') + '</tr>';
+        })).join('') + '</tbody></table></div>';
+    } else if (view === 'coach') {
+      var inM = function (l) { return l.type === 'score' && monthKey(l.saved_at) === mk; };
+      var mLogs = logs.filter(inM), bmL = mLogs.filter(function (l) { return l.bm_name !== 'ASM'; }), asmL = mLogs.filter(function (l) { return l.bm_name === 'ASM'; });
+      var ids = {}, ppl = {}; all.forEach(function (x) { ids[x.m.id] = 1; }); mLogs.forEach(function (l) { if (ids[l.staff_id]) ppl[l.staff_id] = 1; });
+      var months = [2, 1, 0].map(function (k) { var d = new Date(); return monthKey(new Date(d.getFullYear(), d.getMonth() - k, 1)); });
+      var perM = months.map(function (m) { return logs.filter(function (l) { return l.type === 'score' && l.bm_name !== 'ASM' && monthKey(l.saved_at) === m; }).length; });
+      var mx = Math.max.apply(null, perM.concat([1]));
+      h += '<div class="row between sec-h"><h2 class="h2">Coaching · ' + esc(monthLabel(mk)) + '</h2></div>' +
+        '<div class="card fu-stats four">' +
+          '<div><span class="tiny muted">BM โค้ช</span><b>' + bmL.length + '</b><span class="tiny muted">ครั้ง</span></div>' +
+          '<div><span class="tiny muted">ASM โค้ช</span><b>' + asmL.length + '</b><span class="tiny muted">ครั้ง</span></div>' +
+          '<div><span class="tiny muted">ได้รับการโค้ช</span><b>' + Object.keys(ppl).length + '/' + all.length + '</b><span class="tiny muted">คน</span></div>' +
+          '<div><span class="tiny muted">เฉลี่ย</span><b class="' + pctColor(avgOf(mLogs.map(function (l) { return l.pct; }))) + '">' + pctTxt(avgOf(mLogs.map(function (l) { return l.pct; }))) + '</b><span class="tiny muted">คะแนน</span></div></div>' +
+        '<div class="card" style="margin-top:10px"><div class="small" style="font-weight:600">BM โค้ช 3 เดือนล่าสุด</div><div class="mbars">' + months.map(function (m, i) {
+          return '<div><span class="tiny muted">' + esc(monthLabel(m).split(' ')[0]) + '</span><span class="mbar"><i style="width:' + Math.round(perM[i] / mx * 100) + '%"></i></span><b class="small">' + perM[i] + '</b></div>';
+        }).join('') + '</div></div>';
+      if (byStaff) {
+        var rows = groups[0].rows.map(function (x) {
+          var mine = logs.filter(function (l) { return String(l.staff_id) === String(x.m.id) && l.type === 'score'; }).sort(byDateDesc);
+          return { x: x, n: mine.filter(inM).length, last: mine[0] };
+        }).sort(function (a, b) { return a.n - b.n; });
+        h += '<div class="row between sec-h"><h2 class="h2">รายคน · เดือนนี้</h2><span class="small muted">ยังไม่ได้โค้ชขึ้นก่อน</span></div>' +
+          '<div class="card dot-list team-list">' + rows.map(function (r) {
+            return '<a href="#/staff/' + esc(groups[0].code) + '/' + esc(r.x.m.id) + '">' + lvBadge(r.x.lv) + '<span class="grow ellipsis"><b>' + esc(r.x.m.name) + '</b> <span class="tiny muted">' + (r.last ? 'ล่าสุด ' + esc(shortDay(r.last.saved_at)) : 'ยังไม่เคยประเมิน') + '</span></span>' +
+              (r.n ? '<span class="chip blue">' + r.n + ' ครั้ง</span>' : '<span class="chip orange">ยังไม่ได้โค้ช</span>') + '</a>';
+          }).join('') + '</div>';
+      } else {
+        var brs = groups.map(function (g) {
+          var gl = mLogs.filter(function (l) { return String(l.branch_code) === String(g.code); });
+          var bm = gl.filter(function (l) { return l.bm_name !== 'ASM'; }), pp = {}; gl.forEach(function (l) { pp[l.staff_id] = 1; });
+          var last = logs.filter(function (l) { return String(l.branch_code) === String(g.code) && l.type === 'score' && l.bm_name !== 'ASM'; }).sort(byDateDesc)[0];
+          return { g: g, bm: bm.length, asm: gl.length - bm.length, pp: Object.keys(pp).length, avg: avgOf(gl.map(function (l) { return l.pct; })), last: last };
+        }).sort(function (a, b) { return a.bm - b.bm; });
+        h += '<div class="row between sec-h"><h2 class="h2">รายสาขา · เดือนนี้</h2><span class="small muted">BM โค้ชน้อยสุดขึ้นก่อน</span></div>' +
+          '<div class="card" style="padding:0;overflow-x:auto"><table class="tbl hm-tbl"><thead><tr><th>สาขา</th><th class="num">BM</th><th class="num">ASM</th><th class="num">คน</th><th class="num">เฉลี่ย</th><th class="num">ล่าสุด</th></tr></thead><tbody>' +
+          brs.map(function (r) {
+            return '<tr><td><a href="#/branch/' + esc(r.g.code) + '"><b>' + esc(r.g.code) + '</b> <span class="muted">' + esc(r.g.name) + '</span></a></td>' +
+              '<td class="num ' + (r.bm ? '' : 'bad') + '">' + r.bm + '</td><td class="num">' + r.asm + '</td><td class="num">' + r.pp + '</td>' +
+              '<td class="num ' + pctColor(r.avg) + '">' + pctTxt(r.avg) + '</td><td class="num small">' + (r.last ? esc(shortDay(r.last.saved_at)) : '<span class="bad">–</span>') + '</td></tr>';
+          }).join('') + '</tbody></table></div>';
+      }
+    } else if (view === 'level') {
+      var cnt = { 4: 0, 3: 0, 2: 0, 1: 0, 0: 0 }; all.forEach(function (x) { cnt[x.lv ? x.lv.n : 0]++; });
+      var ups = all.filter(function (x) { return x.lv && x.prev && x.lv.n > x.prev.n; }), downs = all.filter(function (x) { return x.lv && x.prev && x.lv.n < x.prev.n; });
+      var low = all.filter(function (x) { return x.lv && x.lv.n === 1; }).sort(function (a, b) { return a.lv.avg - b.lv.avg; });
+      var codeOf = function (x) { return byStaff ? groups[0].code : x.m.branch; };
+      var person = function (x, tail) { return '<a href="#/staff/' + esc(codeOf(x)) + '/' + esc(x.m.id) + '">' + lvBadge(x.lv) + '<span class="grow ellipsis"><b>' + esc(x.m.name) + '</b>' + (byStaff ? '' : ' <span class="tiny muted">' + esc(codeOf(x)) + '</span>') + '</span><span style="flex:none">' + tail + '</span></a>'; };
+      h += '<div class="row between sec-h"><h2 class="h2">Level Up · ทั้ง' + unit + '</h2><span class="small muted">' + all.length + ' คน</span></div>' +
+        '<div class="card lv-sum" style="margin-top:0">' + LEVELS.map(function (L) { return '<div>' + lvBadge(L) + '<b>' + cnt[L.n] + '</b><span class="tiny muted">' + L.name + '</span></div>'; }).join('') +
+        '<div><span class="lv l0">–</span><b>' + cnt[0] + '</b><span class="tiny muted">ยังไม่ประเมิน</span></div></div>' +
+        '<p class="small" style="margin:8px 4px 0"><span class="chip green">↑ เลื่อนขึ้นเดือนนี้ ' + ups.length + ' คน</span> ' + (downs.length ? '<span class="chip orange">↓ ลดลง ' + downs.length + ' คน</span>' : '') + '</p>';
+      if (!byStaff) {
+        h += '<div class="row between sec-h"><h2 class="h2">รายสาขา</h2><span class="small muted">สัดส่วนเลเวลของทีม</span></div>' +
+          '<div class="card dot-list">' + groups.map(function (g) {
+            var c = { 4: 0, 3: 0, 2: 0, 1: 0 }, n = 0; g.rows.forEach(function (x) { if (x.lv) { c[x.lv.n]++; n++; } });
+            var avg = avgOf(g.rows.map(function (x) { return x.lv ? x.lv.avg : null; }));
+            return '<a href="' + g.href + '"><span class="ellipsis" style="width:38%;flex:none"><span class="tl-code">' + esc(g.code) + '</span> ' + esc(g.name) + '</span>' +
+              (n ? '<span class="lvbar grow">' + [4, 3, 2, 1].map(function (k) { return c[k] ? '<i class="l' + k + '" style="flex:' + c[k] + '" title="Lv' + k + ' ' + c[k] + ' คน">' + c[k] + '</i>' : ''; }).join('') + '</span>' : '<span class="grow tiny muted">ยังไม่ประเมิน</span>') +
+              '<span class="tiny muted" style="width:34px;text-align:right;flex:none">' + (avg == null ? '' : avg) + '</span></a>';
+          }).join('') + '</div><p class="tiny muted" style="margin:6px 4px 0">แถบสี = จำนวนคนแต่ละเลเวล · ตัวเลขท้าย = คะแนนเฉลี่ยทีม</p>';
+      }
+      h += '<div class="row between sec-h"><h2 class="h2">เลื่อนเลเวลเดือนนี้</h2><span class="small muted">' + ups.length + ' คน</span></div>' +
+        '<div class="card dot-list team-list">' + (ups.length ? ups.map(function (x) { return person(x, lvMove(x.lv, x.prev)); }).join('') : '<p class="small muted" style="margin:0;padding:12px 4px">ยังไม่มีคนเลื่อนเลเวลเดือนนี้</p>') + '</div>' +
+        '<div class="row between sec-h"><h2 class="h2">ต้องดูแล · Lv1 Starter</h2><span class="small muted">' + low.length + ' คน</span></div>' +
+        '<div class="card dot-list team-list">' + (low.length ? low.slice(0, 15).map(function (x) {
+          var w = x.weak ? skillName(cats.filter(function (c) { return c.id === x.weak.k; })[0] || { id: x.weak.k, name: x.weak.k }) + ' ' + x.weak.p : '';
+          return person(x, '<span class="tiny bad">' + esc(w) + '</span>');
+        }).join('') : '<p class="small muted" style="margin:0;padding:12px 4px">ไม่มีพนักงาน Lv1</p>') + '</div>';
+    }
+    if (!byStaff) h += '<p class="tiny muted" style="margin:10px 4px 0">นับเฉพาะพนักงานที่มีผลประเมินในระบบ · แตะสาขาเพื่อดูทีม</p>';
+    return h;
+  }
+  function zoneGroups(logs) {
+    var staff = staffFromLogs(logs);
+    return BRANCHES.map(function (b) {
+      var mem = staff.filter(function (s) { return String(s.branch) === String(b.code); });
+      return { code: b.code, name: b.name.replace(/^Studio ?7-?/, ''), href: '#/team/' + b.code, rows: teamLevels(mem, logs.filter(function (l) { return String(l.branch_code) === String(b.code); })) };
+    });
+  }
+  function viewBmReport() {
+    var u = user(), code = u.branch, views = [['skill', 'Skill'], ['coach', 'Coaching'], ['level', 'Level Up']], cur = store('mp_rep_bm') || 'skill';
+    app.innerHTML = '<div class="wrap">' + header('สาขา ' + code + ' · รายงานทีม', 'รายงาน') + '<div id="body">' + loading() + '</div></div>';
+    wireHeader();
+    Promise.all([loadTeam(code), api({ action: 'logs', branch: code, limit: 3000 })]).then(function (r) {
+      var logs = r[1].logs || [], team = r[0].filter(function (m) { return String(m.id) !== String(u.id); });
+      var rows = teamLevels(team, logs).sort(function (a, b) { return (a.lv ? a.lv.n : 9) - (b.lv ? b.lv.n : 9) || (a.lv ? a.lv.avg : 0) - (b.lv ? b.lv.avg : 0); });
+      var groups = [{ code: code, name: '', href: '#/team', rows: rows }];
+      var draw = function () {
+        $('#body').innerHTML = repSeg(cur, views) + repBody(cur, logs, groups, true);
+        wireRep(function (v) { cur = v; store('mp_rep_bm', v); draw(); });
+      };
+      draw();
     }).catch(function (e) { $('#body').innerHTML = '<div class="alert">โหลดข้อมูลไม่ได้: ' + esc(e.message) + '</div>'; });
   }
 
